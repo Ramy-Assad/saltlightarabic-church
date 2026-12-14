@@ -83,7 +83,8 @@ function timeAgo(iso) {
 // ------------------------------------------------------------------ data
 const mem = {};
 async function hubGet(action) {
-  const r = await fetch(`${HUB}?action=${encodeURIComponent(action)}`);
+  const [act, ...rest] = String(action).split('&');
+  const r = await fetch(`${HUB}?action=${encodeURIComponent(act)}${rest.length ? '&' + rest.join('&') : ''}`);
   return r.json();
 }
 async function hubPost(body) {
@@ -504,58 +505,6 @@ pages.news = async (main) => {
   }).catch(() => { $('#nw').innerHTML = ''; });
 };
 
-// ---------------- bible
-const bibleCache = {};
-async function chapterData(l, book) {
-  const k = l + book;
-  if (!bibleCache[k]) bibleCache[k] = fetch(`/data/bible/${l}/${book}.json`).then(r => r.json());
-  return bibleCache[k];
-}
-pages.bible = async (main, args) => {
-  const books = await booksData();
-  let [book, ch, vs] = args.map(x => parseInt(x, 10));
-  const last = store.get('sl_bible_pos', [43, 1]);
-  if (!book || book < 1 || book > 66) { book = last[0]; ch = last[1]; }
-  if (!ch || ch < 1 || ch > books[book - 1].ch) ch = 1;
-  let bl = store.get('sl_bible_lang', lang);
-  let size = store.get('sl_bible_size', 0);
-  store.set('sl_bible_pos', [book, ch]);
-  const bname = b => (en() ? b.en : b.ar);
-  main.innerHTML = `<section class="sec" style="padding-top:20px"><div class="wrap">
-    <div class="bible-bar">
-      <select id="bkSel" aria-label="Book"><optgroup label="${t('العهد القديم', 'Old Testament')}">${books.slice(0, 39).map((b, i) => `<option value="${i + 1}">${esc(bname(b))}</option>`).join('')}</optgroup>
-        <optgroup label="${t('العهد الجديد', 'New Testament')}">${books.slice(39).map((b, i) => `<option value="${i + 40}">${esc(bname(b))}</option>`).join('')}</optgroup></select>
-      <select id="chSel" aria-label="Chapter">${Array.from({ length: books[book - 1].ch }, (_, i) => `<option value="${i + 1}">${t('أصحاح', 'Chapter')} ${num(i + 1)}</option>`).join('')}</select>
-      <span class="seg"><button data-bl="ar" class="${bl === 'ar' ? 'on' : ''}">عربي</button><button data-bl="en" class="${bl === 'en' ? 'on' : ''}">English</button></span>
-      <span class="seg"><button data-sz="-1" aria-label="smaller">A−</button><button data-sz="1" aria-label="bigger">A+</button></span>
-    </div>
-    <h1 class="display center" style="color:var(--navy);margin-top:26px">${esc(bl === 'en' ? books[book - 1].en : books[book - 1].ar)} ${bl === 'en' ? ch : num(ch)}</h1>
-    <div id="chap" class="chapter ${bl}" dir="${bl === 'ar' ? 'rtl' : 'ltr'}"><div class="skeleton"></div></div>
-    <div class="ch-nav"><a class="pill pill-line" id="prevCh" href="#">${t('→ السابق', '← Previous')}</a><a class="pill pill-navy" id="nextCh" href="#">${t('التالي ←', 'Next →')}</a></div>
-    <p class="note center" style="margin-top:26px">${bl === 'ar' ? 'ترجمة فاندايك (البستاني – فاندايك)' : 'Berean Standard Bible (BSB) — public domain'}</p>
-  </div></section>`;
-  $('#bkSel').value = book; $('#chSel').value = ch;
-  const go = (b, c, v) => { location.hash = `#/bible/${b}/${c}${v ? '/' + v : ''}`; };
-  $('#bkSel').onchange = e => go(+e.target.value, 1);
-  $('#chSel').onchange = e => go(book, +e.target.value);
-  $$('[data-bl]').forEach(b => b.onclick = () => { store.set('sl_bible_lang', b.dataset.bl); route(); });
-  const chapEl = $('#chap');
-  const applySize = () => { chapEl.style.fontSize = `calc(${bl === 'ar' ? '1.45rem' : '1.18rem'} + ${size * 0.12}rem)`; };
-  applySize();
-  $$('[data-sz]').forEach(b => b.onclick = () => { size = Math.max(-3, Math.min(6, size + +b.dataset.sz)); store.set('sl_bible_size', size); applySize(); });
-  const prev = ch > 1 ? [book, ch - 1] : book > 1 ? [book - 1, books[book - 2].ch] : null;
-  const next = ch < books[book - 1].ch ? [book, ch + 1] : book < 66 ? [book + 1, 1] : null;
-  $('#prevCh').style.visibility = prev ? '' : 'hidden'; $('#nextCh').style.visibility = next ? '' : 'hidden';
-  $('#prevCh').onclick = e => { e.preventDefault(); if (prev) go(...prev); };
-  $('#nextCh').onclick = e => { e.preventDefault(); if (next) go(...next); };
-  try {
-    const data = await chapterData(bl, book);
-    const verses = data[ch - 1] || [];
-    chapEl.innerHTML = verses.map((v, i) => `<span class="v" id="v${i + 1}"><sup>${bl === 'ar' ? String(i + 1).replace(/\d/g, d => AR_DIG[d]) : i + 1}</sup>${esc(v)} </span>`).join('');
-    if (vs) { const el = $('#v' + vs); if (el) { el.classList.add('hl'); setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); } }
-  } catch (e) { chapEl.innerHTML = `<p class="empty">${t('تعذّر التحميل', 'Could not load')}</p>`; }
-};
-
 // ---------------- give
 pages.give = async (main) => {
   main.innerHTML = pageHero('العطاء', 'Give', '«كُلُّ وَاحِدٍ كَمَا يَنْوِي بِقَلْبِهِ، لَيْسَ عَنْ حُزْنٍ أَوِ اضْطِرَارٍ. لأَنَّ الْمُعْطِيَ الْمَسْرُورَ يُحِبُّهُ اللهُ» — ٢ كورنثوس ٩: ٧', '“Each of you should give what you have decided in your heart to give… for God loves a cheerful giver.” — 2 Corinthians 9:7') + `
@@ -669,7 +618,8 @@ async function route() {
   if (location.hash === '#top' || location.hash === '#main') return;
   const name = parts[0] || '';
   const fn = pages[name] || pages['404'];
-  $$('.nav a[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === name));
+  const navName = ['search', 'mybible', 'plans'].includes(name) ? 'bible' : name;
+  $$('.nav a[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === navName));
   const main = $('#main');
   if (route._last !== location.hash) window.scrollTo({ top: 0 });
   route._last = location.hash;
@@ -679,7 +629,9 @@ async function route() {
 window.addEventListener('hashchange', route);
 $('#year').textContent = new Date().getFullYear();
 applyLang();
-route();
+// shared helpers for the Bible module (js/bible.js)
+window.SL = { pages, t, en: () => en(), num, esc, nl2br, store, toast, hubGet, hubPost, ownerId, pageHero, share, booksData, versesData, route, AR_DIG, SEP, fmtDate, parseDate, cached, $, $$ };
+document.addEventListener('DOMContentLoaded', route);
 setInterval(updateLiveBar, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

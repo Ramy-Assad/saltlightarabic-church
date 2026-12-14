@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<style>
+html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#E9DFC6;font-family:-apple-system,"Segoe UI",Tahoma,sans-serif}
+.pl{display:flex;flex-direction:column;align-items:center;cursor:pointer;transform:translateY(-6px)}
+.pl b{display:block;width:10px;height:10px;border-radius:50%;background:#C0392B;border:2px solid #fff;box-shadow:0 1px 3px #0006}
+.pl span{margin-top:2px;padding:1px 6px;border-radius:8px;background:#ffffffd9;color:#16205a;font-size:12.5px;font-weight:700;white-space:nowrap}
+.pl.big span{font-size:14px}
+.pl.hide span{display:none}
+.pl.sel b{background:#E8C46A;border-color:#16267A;width:14px;height:14px}
+.st b{background:#16267A}
+.st i{font-style:normal;position:absolute;top:-16px;background:#16267A;color:#E8C46A;border-radius:9px;font-size:11px;padding:0 5px;font-weight:700}
+#msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#16205a;font-size:16px;padding:30px}
+.maplibregl-ctrl-attrib{font-size:10px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg">تعذّر تحميل الخريطة.<br>تأكد من الاتصال بالإنترنت.</div>
+<script>
+var places = [], markers = {}, map, journey = null, jMarkers = [], selId = null;
+function send(o) { try { parent.postMessage(o, location.origin); } catch (e) {} }
+function fail() { document.getElementById('msg').style.display = 'flex'; }
+if (typeof maplibregl === 'undefined') fail();
+else {
+  map = new maplibregl.Map({
+    container: 'map', center: [35.45, 31.95], zoom: 7.4, pitch: 60, bearing: -20, maxPitch: 75,
+    attributionControl: false,
+    style: {
+      version: 8,
+      sources: {
+        ofm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
+        dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13 },
+        dem2: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13 }
+      },
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#E6DBBE' } },
+        { id: 'green', type: 'fill', source: 'ofm', 'source-layer': 'landcover', filter: ['in', ['get', 'class'], ['literal', ['wood', 'grass', 'farmland']]], paint: { 'fill-color': '#C9CFA0', 'fill-opacity': 0.45 } },
+        { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-shadow-color': '#6B5432', 'hillshade-highlight-color': '#FFF6DC', 'hillshade-accent-color': '#8A6E44', 'hillshade-exaggeration': 0.9 } },
+        { id: 'water', type: 'fill', source: 'ofm', 'source-layer': 'water', paint: { 'fill-color': '#93C1E0' } },
+        { id: 'rivers', type: 'line', source: 'ofm', 'source-layer': 'waterway', filter: ['==', ['get', 'class'], 'river'], paint: { 'line-color': '#7FB1D8', 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.8, 10, 2.5] } }
+      ]
+    }
+  });
+  map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap • OpenFreeMap • Mapzen terrain • Theographic (CC BY-SA)' }), 'bottom-left');
+  map.on('load', function () {
+    try { map.setTerrain({ source: 'dem2', exaggeration: 1.6 }); } catch (e) {}
+    try { map.setSky && map.setSky({ 'sky-color': '#BFD7EA', 'horizon-color': '#F3E9D2', 'sky-horizon-blend': 0.6 }); } catch (e) {}
+    send({ t: 'ready' });
+  });
+  map.on('error', function (e) { if (e && e.error && /tiles\.openfreemap|style/.test(String(e.error.message || ''))) {} });
+  map.on('moveend', refresh);
+}
+
+// [{i,a,y,x,n}] مرتبة من الأشهر للأقل
+function setPlaces(list) { places = list; refresh(); }
+
+function refresh() {
+  if (!map || journey) return;
+  var b = map.getBounds(), z = map.getZoom();
+  var max = z < 6 ? 25 : z < 7.5 ? 45 : z < 9 ? 70 : 110;
+  var keep = {}, n = 0;
+  for (var k = 0; k < places.length && n < max; k++) {
+    var p = places[k];
+    if (!b.contains([p.x, p.y])) continue;
+    keep[p.i] = true; n++;
+    if (!markers[p.i]) markers[p.i] = mk(p, k < 40 ? 'pl big' : 'pl');
+  }
+  if (selId && markers[selId]) keep[selId] = true;
+  for (var id in markers) if (!keep[id]) { markers[id].remove(); delete markers[id]; }
+  declutter();
+}
+// الأسماء اللي فوق بعض: نخلي الأشهر بس
+function declutter() {
+  var boxes = [];
+  for (var k = 0; k < places.length; k++) {
+    var p = places[k], m = markers[p.i];
+    if (!m) continue;
+    var pt = map.project([p.x, p.y]), w = p.a.length * 7.5 + 14;
+    var bx = [pt.x - w / 2, pt.y, pt.x + w / 2, pt.y + 26];
+    var hit = boxes.some(function (q) { return bx[0] < q[2] && bx[2] > q[0] && bx[1] < q[3] && bx[3] > q[1]; });
+    m.getElement().classList.toggle('hide', hit && p.i != selId);
+    if (!hit) boxes.push(bx);
+  }
+}
+
+function mk(p, cls, label) {
+  var el = document.createElement('div');
+  el.className = cls + (p.i == selId ? ' sel' : '');
+  el.innerHTML = (label ? '<i>' + label + '</i>' : '') + '<b></b><span></span>';
+  el.querySelector('span').textContent = p.a;
+  el.addEventListener('click', function (ev) { ev.stopPropagation(); send({ t: 'place', i: p.i }); });
+  return new maplibregl.Marker({ element: el, anchor: 'top' }).setLngLat([p.x, p.y]).addTo(map);
+}
+
+function select(id) {
+  selId = id;
+  for (var k in markers) markers[k].getElement().classList.toggle('sel', k == id);
+}
+
+function flyTo(id) {
+  var p = places.find(function (q) { return q.i == id; });
+  if (!p) return;
+  select(id);
+  if (!markers[id]) markers[id] = mk(p, 'pl big');
+  map.flyTo({ center: [p.x, p.y], zoom: Math.max(map.getZoom(), 9), pitch: 55, duration: 1600, essential: true });
+}
+
+// 🧭 الرحلات
+function showJourney(j) {
+  for (var id in markers) markers[id].remove(); markers = {};
+  clearJourney();
+  journey = j;
+  var coords = j.s.map(function (s) { return [s.x, s.y]; });
+  map.addSource('route', { type: 'geojson', data: line([]) });
+  map.addSource('routeAll', { type: 'geojson', data: line(coords) });
+  map.addLayer({ id: 'routeAll', type: 'line', source: 'routeAll', paint: { 'line-color': j.c, 'line-width': 2, 'line-opacity': 0.35, 'line-dasharray': [2, 2] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': j.c, 'line-width': 4.5 } });
+  j.s.forEach(function (s, k) {
+    var m = mk({ i: 's' + k, a: s.a, x: s.x, y: s.y }, 'pl st', String(k + 1));
+    m.getElement().onclick = function (ev) { ev.stopPropagation(); send({ t: 'stop', k: k }); };
+    jMarkers.push(m);
+  });
+  var bb = coords.reduce(function (b, c) { return b.extend(c); }, new maplibregl.LngLatBounds(coords[0], coords[0]));
+  map.fitBounds(bb, { padding: { top: 60, bottom: 230, left: 40, right: 40 }, pitch: 40, duration: 1200 });
+}
+function line(c) { return { type: 'Feature', geometry: { type: 'LineString', coordinates: c } }; }
+var anim = null, shown = 0;
+function goStop(k) {
+  if (!journey) return;
+  var s = journey.s, from = Math.min(shown, k), coords = s.map(function (q) { return [q.x, q.y]; });
+  jMarkers.forEach(function (m, n) { m.getElement().classList.toggle('sel', n == k); });
+  cancelAnimationFrame(anim);
+  if (k <= shown || k == 0) {
+    map.getSource('route').setData(line(coords.slice(0, k + 1)));
+  } else {
+    var a = coords[k - 1], b = coords[k], t0 = performance.now(), dur = 1400;
+    var base = coords.slice(0, k);
+    (function step(now) {
+      var t = Math.min(1, (now - t0) / dur);
+      var p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      map.getSource('route').setData(line(base.concat([p])));
+      if (t < 1) anim = requestAnimationFrame(step);
+    })(t0);
+  }
+  shown = k;
+  var d = k > 0 ? dist(coords[k - 1], coords[k]) : 0;
+  var z = d > 6 ? 6 : d > 2 ? 7.2 : d > 0.6 ? 8.6 : 9.5;
+  map.flyTo({ center: coords[k], zoom: z, pitch: 55, bearing: map.getBearing(), duration: 1800, essential: true, padding: { bottom: 200 } });
+}
+function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+function clearJourney() {
+  jMarkers.forEach(function (m) { m.remove(); }); jMarkers = [];
+  ['route', 'routeAll'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); });
+  journey = null; shown = 0;
+}
+function exitJourney() { clearJourney(); refresh(); }
+</script>
+</body>
+</html>
