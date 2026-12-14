@@ -1,0 +1,685 @@
+/* Salt & Light Arabic Church — website
+ * Reads the same live data as the church app (Church Hub server + Google Sheets). */
+(() => {
+'use strict';
+
+// ------------------------------------------------------------------ config
+const HUB = 'https://script.google.com/macros/s/AKfycbwPsdnAOb-xq04o-0gABMM8XvKI0CjPal7uRA_Xap_3UyrCOnG8fhdq9wgn0IkgR3Tf/exec';
+const SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR1vAxzeiKZE960OdySgh1JhHT99rjfucYunMfPu9Un36qzr0Aoa-lFN3yDAp2eqHtU9vcUUnCip6f3/pub?single=true&output=csv&gid=';
+const CSV = { meetings: '0', events: '1537205661', news: '79243607' };
+const YT_CHANNEL = 'UCAENgR4F09Z1v2RvWf5arIg';
+const GIVE_URL = 'https://give.tithe.ly/?formId=01367149-6865-11ee-90fc-1260ab546d11';
+const PHONE = '0420660611', WA = '61420660611', EMAIL = 'arabic.church.southmorang@gmail.com';
+const ADDRESS = 'Factory 5/9 Danaher Dr, South Morang VIC 3752';
+const BANK = { name: 'Infinity Church', bsb: '033-053', acc: '231313' };
+
+// ------------------------------------------------------------------ helpers
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let lang = 'ar';
+const en = () => lang === 'en';
+const t = (ar, e) => (en() ? e : ar);
+const AR_DIG = '٠١٢٣٤٥٦٧٨٩';
+const num = n => (en() ? String(n) : String(n).replace(/\d/g, d => AR_DIG[d]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nl2br = s => esc(s).replace(/\n/g, '<br>');
+const SEP = () => (en() ? ' · ' : ' — ');
+const pick = (ar, e) => (en() ? (e || ar) : (ar || e)) || '';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+function ownerId() {
+  let id = store.get('sl_owner', '');
+  if (!/^[a-z0-9]{16,64}$/.test(id)) {
+    const a = new Uint8Array(12); crypto.getRandomValues(a);
+    id = 'web' + [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+    store.set('sl_owner', id);
+  }
+  return id;
+}
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 3200);
+}
+function driveImg(raw, w = 1200) {
+  const u = String(raw || '').trim();
+  if (!u) return '';
+  const m = u.match(/(?:\/d\/|id=)([\w-]{20,})/);
+  if (m && u.includes('drive.google')) return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${w}`;
+  return /^https?:\/\//.test(u) ? u : '';
+}
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function parseDate(s) {
+  const m = String(s || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+function fmtDate(d, withDay = true) {
+  if (!d) return '';
+  const day = withDay ? (en() ? DAYS_EN : DAYS_AR)[d.getDay()] + '، ' : '';
+  return en()
+    ? `${withDay ? DAYS_EN[d.getDay()] + ', ' : ''}${d.getDate()} ${MONTHS_EN[d.getMonth()]} ${d.getFullYear()}`
+    : `${day}${num(d.getDate())} ${MONTHS_AR[d.getMonth()]} ${num(d.getFullYear())}`;
+}
+function fmtTime(hhmm) {
+  const m = String(hhmm || '').match(/(\d{1,2}):(\d{2})/);
+  if (!m) return esc(hhmm || '');
+  let h = +m[1]; const mi = m[2];
+  const pm = h >= 12; h = h % 12 || 12;
+  return en() ? `${h}:${mi} ${pm ? 'pm' : 'am'}` : `${num(h)}:${num(mi)} ${pm ? 'م' : 'ص'}`;
+}
+function timeAgo(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const s = (Date.now() - d) / 1000, mi = s / 60, h = mi / 60, dy = h / 24;
+  if (mi < 60) return t(`منذ ${num(Math.max(1, Math.round(mi)))} دقيقة`, `${Math.max(1, Math.round(mi))} min ago`);
+  if (h < 24) return t(`منذ ${num(Math.round(h))} ساعة`, `${Math.round(h)} h ago`);
+  if (dy < 30) { const n = Math.round(dy); return t(`منذ ${num(n)} ${n === 1 ? 'يوم' : n === 2 ? 'يومين' : n <= 10 ? 'أيام' : 'يومًا'}`, `${n} days ago`); }
+  return fmtDate(d, false);
+}
+
+// ------------------------------------------------------------------ data
+const mem = {};
+async function hubGet(action) {
+  const r = await fetch(`${HUB}?action=${encodeURIComponent(action)}`);
+  return r.json();
+}
+async function hubPost(body) {
+  const r = await fetch(HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  return r.json();
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); rows.push(row); row = []; cur = '';
+    } else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim());
+  return rows.filter(r => r.some(x => x.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}
+/** cached loader: shows last copy instantly, refreshes in background */
+function cached(key, loader) {
+  if (mem[key]) return mem[key];
+  mem[key] = loader().then(v => { store.set('c_' + key, v); return v; })
+    .catch(e => { const old = store.get('c_' + key, null); if (old) return old; throw e; });
+  return mem[key];
+}
+const peek = key => store.get('c_' + key, null);
+const sheet = name => cached(name, async () => parseCSV(await (await fetch(SHEET + CSV[name])).text()));
+const prayersData = () => cached('prayers', async () => { const r = await hubGet('prayers'); return r.ok ? r.items : []; });
+const sermonData = (fresh) => { if (fresh) delete mem.sermon; return cached('sermon', async () => {
+  const r = await hubPost({ action: 'sermon_today', owner: ownerId() }); if (!r.ok) throw new Error('x'); return r; }); };
+const booksData = () => cached('books', async () => (await fetch('/data/books.json')).json());
+const versesData = () => cached('verses', async () => (await fetch('/data/verses.json')).json());
+
+// meetings
+const WD = { 'الاحد': 0, 'الأحد': 0, 'الاثنين': 1, 'الإثنين': 1, 'الثلاثاء': 2, 'الاربعاء': 3, 'الأربعاء': 3, 'الخميس': 4, 'الجمعة': 5, 'الجمعه': 5, 'السبت': 6 };
+function weekday(v) {
+  const s = String(v || '').trim();
+  if (/^\d$/.test(s)) return (+s) % 7; // app uses 1=Mon … 7=Sun
+  for (const k in WD) if (s.includes(k)) return WD[k];
+  const i = DAYS_EN.findIndex(d => s.toLowerCase().startsWith(d.slice(0, 3).toLowerCase()));
+  return i >= 0 ? i : null;
+}
+function meetingWhen(m) {
+  const wd = weekday(m.weekday);
+  const day = wd == null ? esc(m.weekday) : t((m.repeat === 'monthly' ? 'أول ' : 'كل ') + DAYS_AR[wd], (m.repeat === 'monthly' ? 'First ' : 'Every ') + DAYS_EN[wd]);
+  return `${day}${SEP()}${fmtTime(m.time)}`;
+}
+
+// ------------------------------------------------------------------ language
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = en() ? 'ltr' : 'rtl';
+  $$('[data-t]').forEach(el => { const [a, b] = el.dataset.t.split('|'); el.innerHTML = en() ? b : a; });
+  $('#langBtn').textContent = en() ? 'عربي' : 'EN';
+  document.title = t('كنيسة ملح ونور العربية | ساوث مورانج', 'Salt & Light Arabic Church | South Morang');
+}
+$('#langBtn').addEventListener('click', () => {
+  lang = en() ? 'ar' : 'en'; try { localStorage.setItem('sl_lang', lang); } catch (e) {}
+  applyLang(); route();
+});
+try { lang = localStorage.getItem('sl_lang') === 'en' ? 'en' : 'ar'; } catch (e) { lang = 'ar'; }
+
+// mobile menu
+const burger = $('#burger'), nav = $('#nav');
+burger.addEventListener('click', () => { const o = nav.classList.toggle('open'); burger.setAttribute('aria-expanded', o); });
+nav.addEventListener('click', e => { if (e.target.closest('a')) { nav.classList.remove('open'); burger.setAttribute('aria-expanded', false); } });
+
+// "live now" bar: Sunday 12:55–15:00 Melbourne time
+function liveWindow() {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+      .formatToParts(new Date()).map(x => [x.type, x.value]));
+    const mins = (+p.hour % 24) * 60 + +p.minute;
+    return p.weekday.startsWith('Sun') && mins >= 12 * 60 + 55 && mins <= 15 * 60;
+  } catch (e) { return false; }
+}
+function updateLiveBar() { $('#liveBar').hidden = !liveWindow() || location.hash.startsWith('#/live'); }
+
+// ------------------------------------------------------------------ shared blocks
+const pageHero = (ar, e, subAr = '', subEn = '') => `
+  <section class="page-hero"><div class="wrap">
+    <h1 class="display">${t(ar, e)}</h1>${subAr ? `<p>${t(subAr, subEn)}</p>` : ''}
+  </div></section>`;
+const skel = (n = 3, cls = 'g3') => `<div class="grid ${cls}">${'<div class="skeleton"></div>'.repeat(n)}</div>`;
+
+function eventCard(ev) {
+  const d = parseDate(ev.date); const img = driveImg(ev.image_url, 800);
+  return `<article class="card ev-card fade-in">
+    <div class="ev-media">${img ? `<img class="card-img" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="ev-ph">✦</div>'}
+      ${d ? `<div class="ev-date"><div><b>${num(d.getDate())}</b><small>${en() ? MONTHS_EN[d.getMonth()].toUpperCase() : MONTHS_AR[d.getMonth()]}</small></div></div>` : ''}</div>
+    <div class="card-pad">
+      <h3>${esc(pick(ev.title_ar, ev.title_en))}</h3>
+      <div class="meta">${d ? fmtDate(d) : ''}${ev.time ? SEP() + fmtTime(ev.time) : ''}</div>
+      ${pick(ev.location_ar, ev.location_en) ? `<div class="meta">📍 ${esc(pick(ev.location_ar, ev.location_en))}</div>` : ''}
+      ${pick(ev.details_ar, ev.details_en) ? `<p class="clamp3">${nl2br(pick(ev.details_ar, ev.details_en))}</p>` : ''}
+      <button class="pill pill-line" style="margin-top:6px" data-ics='${esc(JSON.stringify({ d: ev.date, tm: ev.time, ti: pick(ev.title_ar, ev.title_en), lo: pick(ev.location_ar, ev.location_en) }))}'>${t('أضِف للتقويم', 'Add to calendar')}</button>
+    </div></article>`;
+}
+function upcoming(events) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return events.map(e => ({ ...e, _d: parseDate(e.date) })).filter(e => e._d && e._d >= today).sort((a, b) => a._d - b._d);
+}
+function newsCard(n, full = false) {
+  const img = driveImg(n.image_url, 900);
+  return `<article class="card fade-in">${img ? `<img class="card-img" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+    <div class="card-pad"><div class="meta">${fmtDate(parseDate(n.date), false)}</div>
+    <h3>${esc(pick(n.title_ar, n.title_en))}</h3>
+    <p class="${full ? '' : 'clamp3'}">${nl2br(pick(n.body_ar, n.body_en))}</p>
+    ${full ? '' : `<a href="#/news">${t('اقرأ المزيد ←', 'Read more →')}</a>`}</div></article>`;
+}
+function prayerCard(p) {
+  const prayed = store.get('sl_prayed', []);
+  const done = prayed.includes(p.id);
+  const text = en() ? (p.text_en || p.text) : (p.text_ar || p.text);
+  const topic = en() ? (p.topic_en || p.topic) : (p.topic_ar || p.topic);
+  return `<article class="card card-pad prayer-card fade-in">
+    ${p.answered ? `<div class="answered">✨ ${t('استُجيبت الصلاة — المجد لله', 'Prayer answered — glory to God')}${p.testimony ? `<div style="font-weight:600;margin-top:4px">${nl2br(p.testimony)}</div>` : ''}</div>` : ''}
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:center">
+      <b style="color:var(--navy)">${esc(p.name || t('فاعل خير', 'Anonymous'))}</b>
+      ${topic ? `<span class="topic">${esc(topic)}</span>` : ''}</div>
+    <p>${nl2br(text)}</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <button class="pray-btn ${done ? 'done' : ''}" data-pray="${esc(p.id)}">🙏 <span>${done ? t('صلّيت', 'Prayed') : t('صلّيت لأجله', 'I prayed')}</span> <b>(${num(p.prayed || 0)})</b></button>
+      <span class="meta">${timeAgo(p.date)}</span></div></article>`;
+}
+
+// ------------------------------------------------------------------ pages
+const pages = {};
+
+pages[''] = async (main) => {
+  const heroImg = '/img/header_bg.jpg';
+  main.innerHTML = `
+  <section class="hero"><div class="hero-bg" id="heroBg" style="background-image:url(${heroImg})"></div>
+    <div class="wrap hero-in">
+      <div class="welcome-langs">مرحبًا &nbsp;|&nbsp; WELCOME</div>
+      <h1 class="display">${t('كنيسة ملح ونور العربية', 'Salt &amp; Light Arabic Church')}</h1>
+      <p class="sub">${t('عائلة واحدة، كلمة الله، ومحبة حقيقية | ساوث مورانج، ملبورن', 'One family · God’s Word · Real love | South Morang, Melbourne')}</p>
+      <div class="btns">
+        <a class="pill pill-white" href="#/visit">${t('اعرف مواعيدنا', 'Find a service')}</a>
+        <a class="pill pill-line-w" href="#/live">▶ ${t('شاهد البث', 'Watch online')}</a>
+      </div>
+    </div></section>
+
+  <section class="sec est"><div class="wrap">
+    <p class="big">${t('كل أحد الساعة ١ ظهرًا', 'SUNDAYS · 1PM')}</p>
+    <p class="city">${t('ساوث مورانج، ملبورن', 'SOUTH MORANG, MELBOURNE')}</p>
+    <p class="tag">${t('نحن الخدمة العربية في Infinity Church — كنيسة واحدة تجتمع بثلاث لغات لنعرّف مدينتنا بيسوع.', 'We are the Arabic service of Infinity Church — one church meeting in three languages with a heart to introduce our city to Jesus.')}</p>
+    <p class="lead muted">${t('أهلًا بك في كنيسة ملح ونور العربية. نحن عائلة من المؤمنين نجتمع لنعبد الرب ونسمع كلمته ويشجّع بعضنا بعضًا. مهما كانت خلفيتك، ستجد عندنا ترحيبًا ومحبة.', 'Welcome to Salt & Light Arabic Church. We are a family of believers who gather to worship the Lord, hear His Word and encourage one another. Whatever your background, you will find a warm welcome here.')}</p>
+    <a class="pill pill-navy" style="margin-top:14px" href="#/visit">${t('أول مرة تزورنا؟', 'First time visiting?')}</a>
+  </div></section>
+
+  <section class="sec verse-sec" id="verseSec"><div class="wrap">
+    <p class="kicker">${t('آية اليوم', 'Verse of the day')}</p>
+    <div id="verseBox"><div class="verse-text">…</div></div>
+  </div></section>
+
+  <section class="sec sec-soft" id="sermonSec" hidden><div class="wrap" id="sermonBox"></div></section>
+
+  <section class="sec sec-navy"><div class="wrap center">
+    <h2 class="display">${t('اجتماعاتنا', 'Find a gathering for you')}</h2>
+    <p class="kicker" style="margin-bottom:40px">${t('مجتمع من المسيحيين الناطقين بالعربية', 'A community of Arabic-speaking Christians')}</p>
+    <div class="circles" id="meetBox">${'<div class="circle-item"><div class="circle skeleton"></div></div>'.repeat(3)}</div>
+  </div></section>
+
+  <section class="sec"><div class="wrap grid g2" style="align-items:center">
+    <div>
+      <h2 class="display" style="color:var(--navy)">${t('زُرنا هذا الأحد', 'Visit us this Sunday')}</h2>
+      <p class="kicker">${t('اجتماع العبادة العربي — الأحد ١:٠٠ ظهرًا', 'Arabic service — Sundays 1:00 pm')}</p>
+      <p class="ltr" style="font-weight:700">${ADDRESS}</p>
+      <p class="muted">${t('ترانيم وتسبيح، وعظة من الكتاب المقدس، ومدارس أحد للأطفال، ووقت شركة وتعارف بعد الاجتماع.', 'Worship, a message from the Bible, Sunday school for kids, and fellowship time after the service.')}</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="pill pill-navy" href="https://maps.google.com/?q=${encodeURIComponent(ADDRESS)}" target="_blank" rel="noopener">${t('الاتجاهات', 'Get directions')}</a>
+        <a class="pill pill-line" href="#/visit">${t('خطّط لزيارتك', 'Plan your visit')}</a>
+      </div>
+    </div>
+    <iframe class="map" loading="lazy" title="map" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${encodeURIComponent(ADDRESS)}&z=15&output=embed"></iframe>
+  </div></section>
+
+  <section class="sec sec-soft"><div class="wrap">
+    <div class="sec-head"><h2 class="display" style="color:var(--navy)">${t('المناسبات القادمة', 'Upcoming events')}</h2><a href="#/events">${t('كل المناسبات ←', 'All events →')}</a></div>
+    <div id="evBox">${skel(3)}</div>
+  </div></section>
+
+  <section class="sec"><div class="wrap">
+    <div class="sec-head"><h2 class="display" style="color:var(--navy)">${t('أخبار الكنيسة', 'Church news')}</h2><a href="#/news">${t('كل الأخبار ←', 'All news →')}</a></div>
+    <div id="newsBox">${skel(3)}</div>
+  </div></section>
+
+  <section class="sec sec-navy"><div class="wrap">
+    <div class="sec-head"><div><h2 class="display">${t('حائط الصلاة', 'Prayer wall')}</h2><p class="muted" style="margin:0">${t('«صَلُّوا بَعْضُكُمْ لأَجْلِ بَعْضٍ» — يعقوب ٥: ١٦', '“Pray for one another” — James 5:16')}</p></div>
+      <a class="pill pill-gold" href="#/prayer">${t('اطلب صلاة', 'Ask for prayer')}</a></div>
+    <div id="prayBox">${skel(3)}</div>
+  </div></section>
+
+  <section class="sec"><div class="wrap grid g2" style="align-items:center">
+    <div class="video"><iframe loading="lazy" title="YouTube" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/videoseries?list=UU${YT_CHANNEL.slice(2)}"></iframe></div>
+    <div>
+      <h2 class="display" style="color:var(--navy)">${t('شاهد العظات', 'Watch the sermons')}</h2>
+      <p class="muted">${t('فاتك اجتماع؟ شاهد العظات والاجتماعات السابقة، أو تابعنا مباشرة كل أحد الساعة ١ ظهرًا.', 'Missed a Sunday? Watch past sermons and services, or join us live every Sunday at 1 pm.')}</p>
+      <a class="pill pill-navy" href="#/live">${t('البث المباشر', 'Live stream')}</a>
+    </div>
+  </div></section>
+
+  <section class="sec sec-soft"><div class="wrap grid g2" style="align-items:center">
+    <img src="/img/donate.jpg" alt="" loading="lazy" style="border-radius:var(--radius);box-shadow:var(--shadow);width:100%">
+    <div>
+      <h2 class="display" style="color:var(--navy)">${t('شاركنا في العطاء', 'Partner with us')}</h2>
+      <p class="verse-text" style="font-size:1.4rem;color:var(--navy);margin:0 0 10px">${t('«لأَنَّ الْمُعْطِيَ الْمَسْرُورَ يُحِبُّهُ اللهُ»', '“God loves a cheerful giver”')}</p>
+      <p class="muted">${t('٢ كورنثوس ٩: ٧', '2 Corinthians 9:7')}</p>
+      <a class="pill pill-navy" href="#/give">${t('تبرّع الآن', 'Give now')}</a>
+    </div>
+  </div></section>`;
+
+  renderVerse();
+  renderSermonTeaser();
+  sheet('meetings').then(list => {
+    const ms = list.filter(m => (m.skip || '').toLowerCase() !== 'yes');
+    const first = ms.find(m => driveImg(m.image_url));
+    if (first) { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => { const bg = $('#heroBg'); if (bg) bg.style.backgroundImage = `url(${im.src})`; }; im.src = driveImg(first.image_url, 1800); }
+    $('#meetBox').innerHTML = ms.length ? ms.map(m => `<div class="circle-item fade-in">
+      <div class="circle">${driveImg(m.image_url) ? `<img src="${esc(driveImg(m.image_url, 600))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span class="badge">${esc(pick(m.title_ar, m.title_en))}</span></div>
+      <div class="when">${meetingWhen(m)}</div><div class="where">${esc(pick(m.location_ar, m.location_en))}</div></div>`).join('')
+      : `<p class="empty">${t('لا توجد اجتماعات الآن', 'No meetings listed')}</p>`;
+  }).catch(() => { $('#meetBox').innerHTML = ''; });
+  sheet('events').then(list => {
+    const up = upcoming(list).slice(0, 3);
+    $('#evBox').innerHTML = up.length ? `<div class="grid g3">${up.map(eventCard).join('')}</div>` : `<p class="empty">${t('لا توجد مناسبات قادمة حاليًا', 'No upcoming events right now')}</p>`;
+  }).catch(() => { $('#evBox').innerHTML = ''; });
+  sheet('news').then(list => {
+    const ns = list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 3);
+    $('#newsBox').innerHTML = ns.length ? `<div class="grid g3">${ns.map(n => newsCard(n)).join('')}</div>` : `<p class="empty">${t('لا توجد أخبار', 'No news yet')}</p>`;
+  }).catch(() => { $('#newsBox').innerHTML = ''; });
+  prayersData().then(items => {
+    const ps = items.slice(0, 3);
+    $('#prayBox').innerHTML = ps.length ? `<div class="grid g3">${ps.map(prayerCard).join('')}</div>` : `<p class="muted">${t('كن أول من يشارك طلب صلاة.', 'Be the first to share a prayer request.')}</p>`;
+  }).catch(() => { $('#prayBox').innerHTML = ''; });
+};
+
+async function renderVerse() {
+  const box = $('#verseBox'); if (!box) return;
+  try {
+    const [verses, books] = await Promise.all([versesData(), booksData()]);
+    const now = new Date();
+    const day = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2024, 0, 1)) / 864e5);
+    const v = verses[((day % verses.length) + verses.length) % verses.length];
+    const b = books[v[0] - 1];
+    const ref = en() ? `${b.en} ${v[1]}:${v[2]}` : `${b.ar} ${num(v[1])}: ${num(v[2])}`;
+    const text = en() ? v[4] : v[3];
+    box.innerHTML = `<div class="verse-text fade-in">«${esc(text)}»</div><div class="verse-ref">${esc(ref)}</div>
+      <div class="verse-actions"><a class="pill pill-gold" href="#/bible/${v[0]}/${v[1]}/${v[2]}">${t('اقرأ الأصحاح', 'Read the chapter')}</a>
+      <button class="pill pill-line-w" id="shareVerse">${t('شارك الآية', 'Share')}</button></div>`;
+    $('#shareVerse').onclick = () => share(`«${text}»\n— ${ref}\n\n${t('كنيسة ملح ونور العربية', 'Salt & Light Arabic Church')}\nhttps://saltlightarabic.church`);
+  } catch (e) { $('#verseSec').hidden = true; }
+}
+async function share(text) {
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(text); toast(t('تم النسخ ✅', 'Copied ✅')); } catch (e) {}
+}
+
+async function renderSermonTeaser() {
+  try {
+    const r = await sermonData();
+    const s = r.sermon; if (!s) return;
+    const d = parseDate(s.date);
+    if (d && (Date.now() - d) / 864e5 > 9) return;
+    $('#sermonSec').hidden = false;
+    const pts = String(s.points || '').split('\n').map(x => x.trim().replace(/^[-•*\d٠-٩.)\s]+/, '')).filter(Boolean).slice(0, 4);
+    $('#sermonBox').innerHTML = `<div class="card sermon-card gold-top fade-in">
+      <div class="sermon-main"><p class="kicker">${t('عظة الأحد', "This week's sermon")}</p>
+        <h2 class="display" style="color:var(--navy)">${esc(s.title)}</h2>
+        <div class="meta">${esc(s.speaker || '')}${s.speaker ? SEP() : ''}${fmtDate(d, false)}</div>
+        ${s.ref ? `<p style="margin:12px 0 0"><span class="ref-chip">📖 ${esc(s.ref)}</span></p>` : ''}
+        ${pts.length ? `<ol class="points">${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}</div>
+      <div class="sermon-side"><h3 class="display">${t('عندك سؤال عن العظة؟', 'Have a question about the sermon?')}</h3>
+        <p style="margin:0;opacity:.9">${t('اسأل القسيس — كتابة الاسم اختيارية.', 'Ask the pastor — your name is optional.')}</p>
+        <a class="pill pill-gold" href="#/sermon">${t('اقرأ العظة واسأل', 'Read & ask')}</a>
+        ${s.link ? `<a class="pill pill-line-w" href="${esc(s.link)}" target="_blank" rel="noopener">▶ ${t('شاهد العظة', 'Watch')}</a>` : ''}</div></div>`;
+  } catch (e) {}
+}
+
+// ---------------- sermon
+pages.sermon = async (main) => {
+  main.innerHTML = pageHero('عظة اليوم', "Today's sermon", 'النقاط الرئيسية للعظة، واسأل القسيس عن أي شيء فيها.', 'The main points of the sermon — and ask the pastor your questions.') +
+    `<section class="sec"><div class="wrap" id="sBox">${skel(2, 'g2')}</div></section>`;
+  let r;
+  try { r = await sermonData(true); } catch (e) { $('#sBox').innerHTML = `<p class="empty">${t('تعذّر التحميل، حاول مرة أخرى.', 'Could not load. Please try again.')}</p>`; return; }
+  const s = r.sermon;
+  if (!s) { $('#sBox').innerHTML = `<p class="empty">${t('لم تُنشر عظة بعد.', 'No sermon has been posted yet.')}</p>`; return; }
+  const pts = String(s.points || '').split('\n').map(x => x.trim().replace(/^[-•*\d٠-٩.)\s]+/, '')).filter(Boolean);
+  const qaHtml = (q, mine) => `<div class="qa"><div class="q">❓ ${nl2br(q.q)}</div>
+    ${q.answered ? `<div class="a"><b>${t('ردّ القسيس', "Pastor's answer")}</b>${nl2br(q.a)}</div>` : `<div class="meta">⏳ ${t('في انتظار ردّ القسيس', "Waiting for the pastor's answer")}</div>`}
+    ${mine && q.answered ? `<div class="meta">${q.public ? t('🌍 نُشر للجميع بدون اسمك', '🌍 Shared with everyone without your name') : t('🔒 هذا الرد لك وحدك', '🔒 This answer is for you only')}</div>` : ''}</div>`;
+  const vid = (String(s.link || '').match(/(?:youtu\.be\/|v=|live\/|embed\/)([\w-]{11})/) || [])[1];
+  $('#sBox').innerHTML = `<div class="grid g2" style="align-items:start">
+    <div class="card card-pad gold-top">
+      <h2 class="display" style="color:var(--navy)">${esc(s.title)}</h2>
+      <div class="meta">${esc(s.speaker || '')}${s.speaker ? SEP() : ''}${fmtDate(parseDate(s.date))}</div>
+      ${s.ref ? `<p style="margin:14px 0 0"><span class="ref-chip">📖 ${esc(s.ref)}</span></p>` : ''}
+      ${pts.length ? `<h3 style="margin:22px 0 0">${t('النقاط الرئيسية', 'Main points')}</h3><ol class="points">${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}
+      ${vid ? `<div class="video" style="margin-top:20px"><iframe loading="lazy" title="sermon" allowfullscreen allow="encrypted-media; picture-in-picture" src="https://www.youtube.com/embed/${vid}"></iframe></div>` : (s.link ? `<a class="pill pill-navy" href="${esc(s.link)}" target="_blank" rel="noopener">▶ ${t('شاهد العظة', 'Watch the sermon')}</a>` : '')}
+    </div>
+    <div>
+      <div class="card card-pad">
+        <h3 class="display" style="color:var(--navy)">${t('اسأل القسيس', 'Ask the pastor')}</h3>
+        <form class="form" id="askForm">
+          <label>${t('سؤالك', 'Your question')}<textarea name="q" maxlength="1000" required></textarea></label>
+          <label>${t('اسمك (اختياري)', 'Your name (optional)')}<input name="name" maxlength="80" autocomplete="name"></label>
+          <p class="note">${t('قد يرد القسيس عليك وحدك، أو ينشر السؤال والرد للجميع بدون ذكر اسمك. ستجد الرد في هذه الصفحة على نفس الجهاز.', 'The pastor may answer you privately, or share the question and answer with everyone without your name. You will find the answer on this page, on this same device.')}</p>
+          <button class="pill pill-navy" type="submit">${t('أرسل السؤال', 'Send question')}</button>
+        </form>
+      </div>
+      ${r.mine && r.mine.length ? `<div class="card card-pad" style="margin-top:22px"><h3>${t('أسئلتي', 'My questions')}</h3>${r.mine.map(q => qaHtml(q, true)).join('')}</div>` : ''}
+      ${r.qa && r.qa.length ? `<div class="card card-pad" style="margin-top:22px"><h3>${t('أسئلة وأجوبة', 'Questions & answers')}</h3>${r.qa.map(q => qaHtml(q)).join('')}</div>` : ''}
+    </div></div>`;
+  $('#askForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('button'), q = f.q.value.trim();
+    if (q.length < 3) return toast(t('اكتب سؤالك', 'Write your question'));
+    btn.disabled = true;
+    try {
+      const res = await hubPost({ action: 'sermon_ask', sermon_id: s.id, name: f.name.value.trim(), question: q, owner: ownerId() });
+      if (!res.ok) throw new Error(res.error);
+      toast(t('وصل سؤالك إلى القسيس ✅', 'Your question reached the pastor ✅'));
+      pages.sermon(main);
+    } catch (err) {
+      toast(String(err.message) === 'too_many' ? t('وصلت للحد اليومي للأسئلة', 'Daily question limit reached') : t('تعذّر الإرسال، حاول مرة أخرى', 'Could not send, please try again'));
+      btn.disabled = false;
+    }
+  });
+};
+
+// ---------------- live
+pages.live = async (main) => {
+  main.innerHTML = pageHero('البث المباشر', 'Watch live', 'اجتماع العبادة مباشرة كل أحد الساعة ١:٠٠ ظهرًا (بتوقيت ملبورن).', 'Our Sunday service streams live every Sunday at 1:00 pm (Melbourne time).') + `
+  <section class="sec"><div class="wrap">
+    <div class="video"><iframe title="Live" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/live_stream?channel=${YT_CHANNEL}"></iframe></div>
+    <p class="note center" style="margin-top:12px">${t('إذا لم يبدأ البث بعد، شاهد آخر الاجتماعات بالأسفل.', 'If we are not live yet, watch our latest services below.')}</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <a class="pill pill-navy" href="https://www.youtube.com/channel/${YT_CHANNEL}/live" target="_blank" rel="noopener">YouTube ↗</a>
+      <a class="pill pill-line" href="https://www.facebook.com/Salt.Light.arabic.church" target="_blank" rel="noopener">Facebook ↗</a>
+    </div>
+    <h2 class="display" style="color:var(--navy);margin-top:60px">${t('الاجتماعات والعظات السابقة', 'Past services & sermons')}</h2>
+    <div class="video"><iframe loading="lazy" title="Uploads" allowfullscreen allow="encrypted-media; picture-in-picture" src="https://www.youtube.com/embed/videoseries?list=UU${YT_CHANNEL.slice(2)}"></iframe></div>
+  </div></section>`;
+};
+
+// ---------------- prayer
+pages.prayer = async (main) => {
+  const topics = en() ? ['Healing', 'Family', 'Work', 'Studies', 'Salvation', 'Thanksgiving', 'Other'] : ['شفاء', 'الأسرة', 'العمل', 'الدراسة', 'خلاص نفس', 'شكر', 'أخرى'];
+  main.innerHTML = pageHero('الصلاة', 'Prayer', '«اُطْلُبُوا تَجِدُوا. اِقْرَعُوا يُفْتَحْ لَكُمْ» — متى ٧: ٧', '“Seek and you will find; knock and the door will be opened to you” — Matthew 7:7') + `
+  <section class="sec"><div class="wrap grid g2" style="align-items:start">
+    <div class="card card-pad gold-top">
+      <h2 class="display" style="color:var(--navy)">${t('اطلب صلاة', 'Ask for prayer')}</h2>
+      <form class="form" id="prForm">
+        <label>${t('طلب الصلاة', 'Your prayer request')}<textarea name="text" maxlength="2000" required placeholder="${t('شاركنا طلبك لنصلي معك', 'Share your request so we can pray with you')}"></textarea></label>
+        <label>${t('الموضوع', 'Topic')}<select name="topic"><option value="">—</option>${topics.map(x => `<option>${x}</option>`).join('')}</select></label>
+        <div class="row2"><label>${t('الاسم', 'Name')}<input name="name" maxlength="80" autocomplete="name"></label>
+          <label>${t('الهاتف (اختياري)', 'Phone (optional)')}<input name="phone" type="tel" maxlength="30" autocomplete="tel" dir="ltr"></label></div>
+        <label>${t('البريد الإلكتروني (اختياري)', 'Email (optional)')}<input name="email" type="email" maxlength="120" autocomplete="email" dir="ltr"></label>
+        <label class="check"><input type="checkbox" name="pub"> <span>${t('انشر طلبي على حائط الصلاة ليصلي معي الآخرون (بعد موافقة فريق الصلاة)', 'Share my request on the prayer wall so others can pray (after the prayer team approves it)')}</span></label>
+        <label class="check"><input type="checkbox" name="anon"> <span>${t('لا تُظهر اسمي', 'Hide my name')}</span></label>
+        <p class="note">🔒 ${t('إن لم تختر النشر، يصل طلبك إلى القسيس فقط ويبقى سريًّا.', 'If you don’t choose to share it, your request goes to the pastor only and stays private.')}</p>
+        <button class="pill pill-navy" type="submit">${t('أرسل الطلب', 'Send request')}</button>
+      </form>
+      <p class="note" style="margin-top:16px">${t('تفضّل التحدث مع أحد؟', 'Prefer to talk to someone?')} <a href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp</a> · <a href="tel:${PHONE}" dir="ltr">${PHONE}</a></p>
+    </div>
+    <div><h2 class="display" style="color:var(--navy)">${t('حائط الصلاة', 'Prayer wall')}</h2>
+      <p class="muted">${t('اضغط «صلّيت لأجله» بعد أن تصلي — ليعرف صاحب الطلب أن الكنيسة تصلي معه.', 'Tap “I prayed” after praying — so the person knows the church is praying with them.')}</p>
+      <div id="wall" class="grid">${'<div class="skeleton"></div>'.repeat(3)}</div></div>
+  </div></section>`;
+  prayersData().then(items => {
+    $('#wall').innerHTML = items.length ? items.map(prayerCard).join('') : `<p class="empty">${t('لا توجد طلبات منشورة الآن.', 'No public requests right now.')}</p>`;
+  }).catch(() => { $('#wall').innerHTML = `<p class="empty">${t('تعذّر التحميل.', 'Could not load.')}</p>`; });
+  $('#prForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('button[type=submit]');
+    if (f.text.value.trim().length < 3) return toast(t('اكتب طلب الصلاة', 'Write your prayer request'));
+    btn.disabled = true;
+    try {
+      const res = await hubPost({ action: 'prayer', name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), topic: f.topic.value, text: f.text.value.trim(), public: f.pub.checked, anonymous: f.anon.checked, owner: ownerId() });
+      if (!res.ok) throw new Error();
+      f.reset();
+      toast(t('وصل طلبك 🙏 نحن نصلي لأجلك', 'Received 🙏 We are praying for you'));
+    } catch (err) { toast(t('تعذّر الإرسال، حاول مرة أخرى', 'Could not send, please try again')); }
+    btn.disabled = false;
+  });
+};
+
+// ---------------- events
+pages.events = async (main) => {
+  main.innerHTML = pageHero('المناسبات والاجتماعات', 'Events & gatherings') + `
+  <section class="sec"><div class="wrap"><h2 class="display" style="color:var(--navy)">${t('المناسبات القادمة', 'Upcoming events')}</h2><div id="ev">${skel(3)}</div></div></section>
+  <section class="sec sec-soft"><div class="wrap"><h2 class="display" style="color:var(--navy)">${t('الاجتماعات الأسبوعية', 'Weekly gatherings')}</h2><div id="mt">${skel(3)}</div></div></section>`;
+  sheet('events').then(list => {
+    const up = upcoming(list);
+    $('#ev').innerHTML = up.length ? `<div class="grid g3">${up.map(eventCard).join('')}</div>` : `<p class="empty">${t('لا توجد مناسبات قادمة حاليًا', 'No upcoming events right now')}</p>`;
+  }).catch(() => { $('#ev').innerHTML = ''; });
+  sheet('meetings').then(list => {
+    const ms = list.filter(m => (m.skip || '').toLowerCase() !== 'yes');
+    $('#mt').innerHTML = `<div class="grid g3">${ms.map(m => { const img = driveImg(m.image_url, 800); return `<article class="card fade-in">${img ? `<img class="card-img" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div class="card-pad">
+      <h3>${esc(pick(m.title_ar, m.title_en))}</h3><div class="meta">🗓 ${meetingWhen(m)}</div><div class="meta">📍 ${esc(pick(m.location_ar, m.location_en))}</div>
+      ${pick(m.details_ar, m.details_en) ? `<p>${nl2br(pick(m.details_ar, m.details_en))}</p>` : ''}</div></article>`; }).join('')}</div>`;
+  }).catch(() => { $('#mt').innerHTML = ''; });
+};
+
+// ---------------- news
+pages.news = async (main) => {
+  main.innerHTML = pageHero('أخبار الكنيسة', 'Church news') + `<section class="sec"><div class="wrap" id="nw">${skel(3)}</div></section>`;
+  sheet('news').then(list => {
+    const ns = list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    $('#nw').innerHTML = ns.length ? `<div class="grid g2">${ns.map(n => newsCard(n, true)).join('')}</div>` : `<p class="empty">${t('لا توجد أخبار', 'No news yet')}</p>`;
+  }).catch(() => { $('#nw').innerHTML = ''; });
+};
+
+// ---------------- bible
+const bibleCache = {};
+async function chapterData(l, book) {
+  const k = l + book;
+  if (!bibleCache[k]) bibleCache[k] = fetch(`/data/bible/${l}/${book}.json`).then(r => r.json());
+  return bibleCache[k];
+}
+pages.bible = async (main, args) => {
+  const books = await booksData();
+  let [book, ch, vs] = args.map(x => parseInt(x, 10));
+  const last = store.get('sl_bible_pos', [43, 1]);
+  if (!book || book < 1 || book > 66) { book = last[0]; ch = last[1]; }
+  if (!ch || ch < 1 || ch > books[book - 1].ch) ch = 1;
+  let bl = store.get('sl_bible_lang', lang);
+  let size = store.get('sl_bible_size', 0);
+  store.set('sl_bible_pos', [book, ch]);
+  const bname = b => (en() ? b.en : b.ar);
+  main.innerHTML = `<section class="sec" style="padding-top:20px"><div class="wrap">
+    <div class="bible-bar">
+      <select id="bkSel" aria-label="Book"><optgroup label="${t('العهد القديم', 'Old Testament')}">${books.slice(0, 39).map((b, i) => `<option value="${i + 1}">${esc(bname(b))}</option>`).join('')}</optgroup>
+        <optgroup label="${t('العهد الجديد', 'New Testament')}">${books.slice(39).map((b, i) => `<option value="${i + 40}">${esc(bname(b))}</option>`).join('')}</optgroup></select>
+      <select id="chSel" aria-label="Chapter">${Array.from({ length: books[book - 1].ch }, (_, i) => `<option value="${i + 1}">${t('أصحاح', 'Chapter')} ${num(i + 1)}</option>`).join('')}</select>
+      <span class="seg"><button data-bl="ar" class="${bl === 'ar' ? 'on' : ''}">عربي</button><button data-bl="en" class="${bl === 'en' ? 'on' : ''}">English</button></span>
+      <span class="seg"><button data-sz="-1" aria-label="smaller">A−</button><button data-sz="1" aria-label="bigger">A+</button></span>
+    </div>
+    <h1 class="display center" style="color:var(--navy);margin-top:26px">${esc(bl === 'en' ? books[book - 1].en : books[book - 1].ar)} ${bl === 'en' ? ch : num(ch)}</h1>
+    <div id="chap" class="chapter ${bl}" dir="${bl === 'ar' ? 'rtl' : 'ltr'}"><div class="skeleton"></div></div>
+    <div class="ch-nav"><a class="pill pill-line" id="prevCh" href="#">${t('→ السابق', '← Previous')}</a><a class="pill pill-navy" id="nextCh" href="#">${t('التالي ←', 'Next →')}</a></div>
+    <p class="note center" style="margin-top:26px">${bl === 'ar' ? 'ترجمة فاندايك (البستاني – فاندايك)' : 'Berean Standard Bible (BSB) — public domain'}</p>
+  </div></section>`;
+  $('#bkSel').value = book; $('#chSel').value = ch;
+  const go = (b, c, v) => { location.hash = `#/bible/${b}/${c}${v ? '/' + v : ''}`; };
+  $('#bkSel').onchange = e => go(+e.target.value, 1);
+  $('#chSel').onchange = e => go(book, +e.target.value);
+  $$('[data-bl]').forEach(b => b.onclick = () => { store.set('sl_bible_lang', b.dataset.bl); route(); });
+  const chapEl = $('#chap');
+  const applySize = () => { chapEl.style.fontSize = `calc(${bl === 'ar' ? '1.45rem' : '1.18rem'} + ${size * 0.12}rem)`; };
+  applySize();
+  $$('[data-sz]').forEach(b => b.onclick = () => { size = Math.max(-3, Math.min(6, size + +b.dataset.sz)); store.set('sl_bible_size', size); applySize(); });
+  const prev = ch > 1 ? [book, ch - 1] : book > 1 ? [book - 1, books[book - 2].ch] : null;
+  const next = ch < books[book - 1].ch ? [book, ch + 1] : book < 66 ? [book + 1, 1] : null;
+  $('#prevCh').style.visibility = prev ? '' : 'hidden'; $('#nextCh').style.visibility = next ? '' : 'hidden';
+  $('#prevCh').onclick = e => { e.preventDefault(); if (prev) go(...prev); };
+  $('#nextCh').onclick = e => { e.preventDefault(); if (next) go(...next); };
+  try {
+    const data = await chapterData(bl, book);
+    const verses = data[ch - 1] || [];
+    chapEl.innerHTML = verses.map((v, i) => `<span class="v" id="v${i + 1}"><sup>${bl === 'ar' ? String(i + 1).replace(/\d/g, d => AR_DIG[d]) : i + 1}</sup>${esc(v)} </span>`).join('');
+    if (vs) { const el = $('#v' + vs); if (el) { el.classList.add('hl'); setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); } }
+  } catch (e) { chapEl.innerHTML = `<p class="empty">${t('تعذّر التحميل', 'Could not load')}</p>`; }
+};
+
+// ---------------- give
+pages.give = async (main) => {
+  main.innerHTML = pageHero('العطاء', 'Give', '«كُلُّ وَاحِدٍ كَمَا يَنْوِي بِقَلْبِهِ، لَيْسَ عَنْ حُزْنٍ أَوِ اضْطِرَارٍ. لأَنَّ الْمُعْطِيَ الْمَسْرُورَ يُحِبُّهُ اللهُ» — ٢ كورنثوس ٩: ٧', '“Each of you should give what you have decided in your heart to give… for God loves a cheerful giver.” — 2 Corinthians 9:7') + `
+  <section class="sec"><div class="wrap grid g2" style="align-items:start">
+    <div class="card card-pad gold-top">
+      <h2 class="display" style="color:var(--navy)">${t('تبرّع أونلاين', 'Give online')}</h2>
+      <p class="muted">${t('تبرّع بأمان ببطاقتك عبر منصة Tithe.ly الخاصة بـ Infinity Church. اختر «Arabic Service» إن ظهر لك خيار.', 'Give securely by card through Infinity Church’s Tithe.ly page.')}</p>
+      <a class="pill pill-navy" href="${GIVE_URL}" target="_blank" rel="noopener">${t('تبرّع الآن', 'Give now')} ↗</a>
+    </div>
+    <div class="card card-pad">
+      <h2 class="display" style="color:var(--navy)">${t('تحويل بنكي', 'Bank transfer')}</h2>
+      <div class="bank">
+        <div><span>${t('اسم الحساب', 'Account name')}</span><b class="ltr">${BANK.name}</b></div>
+        <div><span>BSB</span><span><b class="ltr">${BANK.bsb}</b> <button class="copy" data-copy="${BANK.bsb.replace('-', '')}">${t('نسخ', 'Copy')}</button></span></div>
+        <div><span>${t('رقم الحساب', 'Account number')}</span><span><b class="ltr">${BANK.acc}</b> <button class="copy" data-copy="${BANK.acc}">${t('نسخ', 'Copy')}</button></span></div>
+        <div><span>${t('المرجع', 'Reference')}</span><b class="ltr">Arabic Church</b></div>
+      </div>
+    </div>
+  </div></section>`;
+};
+
+// ---------------- visit
+pages.visit = async (main) => {
+  const expect = [
+    ['🗣', 'الاجتماعات باللغة العربية', 'Services are in Arabic'],
+    ['🎵', 'ترانيم وتسبيح وعظة من الكتاب المقدس', 'Worship songs and a Bible message'],
+    ['🧒', 'مدارس أحد لكل الأعمار من سن ما قبل المدرسة', 'Sunday school for all ages, from pre-school up'],
+    ['☕', 'وقت شركة وتعارف بعد الاجتماع', 'Fellowship time after the service'],
+  ];
+  main.innerHTML = pageHero('أول مرة تزورنا؟', 'Plan your visit', 'يسعدنا جدًا أن نستقبلك! هذا كل ما تحتاج أن تعرفه.', "We'd love to welcome you! Here is everything you need to know.") + `
+  <section class="sec"><div class="wrap grid g2" style="align-items:start">
+    <div>
+      <h2 class="display" style="color:var(--navy)">${t('ماذا تتوقع؟', 'What to expect')}</h2>
+      <div class="grid" style="gap:16px">${expect.map(x => `<div class="expect"><span class="ic">${x[0]}</span><div><b>${t(x[1], x[2])}</b></div></div>`).join('')}</div>
+      <h3 style="margin-top:30px;color:var(--navy)">${t('متى وأين؟', 'When & where')}</h3>
+      <p><b>${t('كل أحد الساعة ١:٠٠ ظهرًا', 'Every Sunday at 1:00 pm')}</b><br><span class="ltr">${ADDRESS}</span></p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="pill pill-navy" href="tel:${PHONE}">📞 ${t('اتصل', 'Call')}</a>
+        <a class="pill pill-line" href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="pill pill-line" href="mailto:${EMAIL}">✉️ ${t('راسلنا', 'Email')}</a>
+      </div>
+      <iframe class="map" style="margin-top:24px" loading="lazy" title="map" src="https://maps.google.com/maps?q=${encodeURIComponent(ADDRESS)}&z=15&output=embed"></iframe>
+    </div>
+    <div class="card card-pad gold-top">
+      <h2 class="display" style="color:var(--navy)">${t('أخبرنا أنك قادم', 'Let us know you’re coming')}</h2>
+      <p class="muted">${t('اترك بياناتك وسيتواصل معك أحد من الكنيسة ليرحّب بك.', 'Leave your details and someone from the church will reach out to welcome you.')}</p>
+      <form class="form" id="vForm">
+        <label>${t('الاسم', 'Name')} *<input name="name" required maxlength="80" autocomplete="name"></label>
+        <div class="row2"><label>${t('الهاتف', 'Phone')}<input name="phone" type="tel" maxlength="30" autocomplete="tel" dir="ltr"></label>
+          <label>${t('البريد الإلكتروني', 'Email')}<input name="email" type="email" maxlength="120" autocomplete="email" dir="ltr"></label></div>
+        <label>${t('أفضل وقت للتواصل', 'Best time to contact you')}<input name="when" maxlength="80"></label>
+        <label>${t('ملاحظات', 'Notes')}<textarea name="notes" maxlength="1000" style="min-height:90px"></textarea></label>
+        <button class="pill pill-navy" type="submit">${t('أرسل', 'Send')}</button>
+      </form>
+    </div>
+  </div></section>`;
+  $('#vForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('button');
+    if (!f.phone.value.trim() && !f.email.value.trim()) return toast(t('اكتب رقم الهاتف أو البريد الإلكتروني', 'Please add a phone number or email'));
+    btn.disabled = true;
+    try {
+      const res = await hubPost({ action: 'visitor', name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim(), when: f.when.value.trim(), notes: (f.notes.value.trim() + ' (website)').trim(), owner: ownerId() });
+      if (!res.ok) throw new Error();
+      f.reset(); toast(t('شكرًا! سنتواصل معك قريبًا 🤍', 'Thank you! We’ll be in touch soon 🤍'));
+    } catch (err) { toast(t('تعذّر الإرسال، حاول مرة أخرى', 'Could not send, please try again')); }
+    btn.disabled = false;
+  });
+};
+
+pages['404'] = async (main) => {
+  main.innerHTML = pageHero('الصفحة غير موجودة', 'Page not found') + `<section class="sec center"><a class="pill pill-navy" href="#/">${t('الرئيسية', 'Home')}</a></section>`;
+};
+
+// ------------------------------------------------------------------ global clicks
+document.addEventListener('click', async e => {
+  const pb = e.target.closest('[data-pray]');
+  if (pb && !pb.classList.contains('done')) {
+    const id = pb.dataset.pray; const list = store.get('sl_prayed', []);
+    if (list.includes(id)) return;
+    pb.classList.add('done'); pb.querySelector('span').textContent = t('صلّيت', 'Prayed');
+    const b = pb.querySelector('b');
+    try {
+      const r = await hubPost({ action: 'prayed', id });
+      if (r.ok) { b.textContent = '(' + num(r.prayed) + ')'; list.push(id); store.set('sl_prayed', list); delete mem.prayers; toast(t('آمين 🙏', 'Amen 🙏')); }
+    } catch (err) {}
+    return;
+  }
+  const cp = e.target.closest('[data-copy]');
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.copy); toast(t('تم النسخ ✅', 'Copied ✅')); } catch (err) {} return; }
+  const ics = e.target.closest('[data-ics]');
+  if (ics) {
+    const d = JSON.parse(ics.dataset.ics);
+    const [y, m, dd] = String(d.d).split('-'); const [hh = '10', mi = '00'] = String(d.tm || '10:00').split(':');
+    const start = `${y}${m.padStart(2, '0')}${dd.padStart(2, '0')}T${hh.padStart(2, '0')}${mi.padStart(2, '0')}00`;
+    const endH = String(Math.min(23, +hh + 2)).padStart(2, '0');
+    const end = `${y}${m.padStart(2, '0')}${dd.padStart(2, '0')}T${endH}${mi.padStart(2, '0')}00`;
+    const txt = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Salt & Light Arabic Church//EN', 'BEGIN:VEVENT',
+      `UID:${start}-${Math.random().toString(36).slice(2)}@saltlightarabic.church`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+      `DTSTART;TZID=Australia/Melbourne:${start}`, `DTEND;TZID=Australia/Melbourne:${end}`,
+      `SUMMARY:${String(d.ti).replace(/[,;\n]/g, ' ')}`, `LOCATION:${String(d.lo || ADDRESS).replace(/[,;\n]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/calendar' })); a.download = 'event.ics'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+});
+
+// ------------------------------------------------------------------ router
+async function route() {
+  const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
+  if (location.hash === '#top' || location.hash === '#main') return;
+  const name = parts[0] || '';
+  const fn = pages[name] || pages['404'];
+  $$('.nav a[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === name));
+  const main = $('#main');
+  if (route._last !== location.hash) window.scrollTo({ top: 0 });
+  route._last = location.hash;
+  updateLiveBar();
+  try { await fn(main, parts.slice(1)); } catch (e) { console.error(e); }
+}
+window.addEventListener('hashchange', route);
+$('#year').textContent = new Date().getFullYear();
+applyLang();
+route();
+setInterval(updateLiveBar, 60000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+})();
