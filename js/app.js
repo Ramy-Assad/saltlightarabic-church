@@ -183,7 +183,7 @@ function eventCard(ev) {
       ${d ? `<div class="ev-date"><div><b>${num(d.getDate())}</b><small>${en() ? MONTHS_EN[d.getMonth()].toUpperCase() : MONTHS_AR[d.getMonth()]}</small></div></div>` : ''}</div>
     <div class="card-pad">
       <h3>${esc(pick(ev.title_ar, ev.title_en))}</h3>
-      <div class="meta">${d ? fmtDate(d) : ''}${ev.time ? SEP() + fmtTime(ev.time) : ''}</div>
+      <div class="meta">${d ? fmtDate(d) : ''}${parseDate(ev.end_date) > d ? ` ${t('إلى', 'to')} ${fmtDate(parseDate(ev.end_date))}` : ''}${ev.time ? SEP() + fmtTime(ev.time) : ''}</div>
       ${pick(ev.location_ar, ev.location_en) ? `<div class="meta">📍 ${esc(pick(ev.location_ar, ev.location_en))}</div>` : ''}
       ${pick(ev.details_ar, ev.details_en) ? `<p class="clamp3">${nl2br(pick(ev.details_ar, ev.details_en))}</p>` : ''}
       <button class="pill pill-line" style="margin-top:6px" data-ics='${esc(JSON.stringify({ d: ev.date, tm: ev.time, ti: pick(ev.title_ar, ev.title_en), lo: pick(ev.location_ar, ev.location_en) }))}'>${t('أضِف للتقويم', 'Add to calendar')}</button>
@@ -191,7 +191,7 @@ function eventCard(ev) {
 }
 function upcoming(events) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  return events.map(e => ({ ...e, _d: parseDate(e.date) })).filter(e => e._d && e._d >= today).sort((a, b) => a._d - b._d);
+  return events.map(e => ({ ...e, _d: parseDate(e.date) })).filter(e => e._d && (parseDate(e.end_date) || e._d) >= today).sort((a, b) => a._d - b._d);
 }
 function newsCard(n, full = false) {
   const img = driveImg(n.image_url, 900);
@@ -478,6 +478,9 @@ const SPECIAL_SERVICES = [
   { at: '2026-12-31T20:00', len: 270, ar: 'سهرة ليلة رأس السنة', en: "New Year's Eve service" },
 ];
 const wall = iso => { const [d, h] = iso.split('T'); const [y, mo, da] = d.split('-').map(Number); const [hh, mm] = h.split(':').map(Number); return new Date(Date.UTC(y, mo - 1, da, hh, mm)); };
+let svcSkip = new Set();
+sheet('meetings').then(ms => { const m = ms.find(x => String(x.live || '').toLowerCase() === 'yes') || ms[0];
+  if (m) { svcSkip = new Set(String(m.skip || '').split(/[,،;\n]+/).map(anyDate).filter(Boolean).map(ymd)); tickCountdowns(); } }).catch(() => {});
 function nextService() {
   const now = melNow();
   const mins = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -486,6 +489,7 @@ function nextService() {
   // الأحد الجاي (أو الحالي)
   let add = (SERVICE_DAY - dow + 7) % 7;
   if (add === 0 && mins >= SERVICE_MIN + SERVICE_LEN) add = 7;
+  for (let i = 0; i < 10 && svcSkip.has(ymd(new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + add))); i++) add += 7;
   cands.push({ start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + add, 0, SERVICE_MIN)), len: SERVICE_LEN, ar: '', en: '' });
   SPECIAL_SERVICES.forEach(x => cands.push({ start: wall(x.at), len: x.len, ar: x.ar, en: x.en }));
   const up = cands.filter(c => now < new Date(c.start.getTime() + c.len * 60000)).sort((a, b) => a.start - b.start);
@@ -675,7 +679,7 @@ const calState = { y: 0, m: 0, sel: '' };
 let calData = null;
 function calItems(day) {
   const k = ymd(day), out = [];
-  calData.events.forEach(e => { if (e.date && ymd(parseDate(e.date) || new Date(0)) === k) out.push({ kind: 'ev', time: e.time, title: pick(e.title_ar, e.title_en), loc: pick(e.location_ar, e.location_en) }); });
+  calData.events.forEach(e => { const a = parseDate(e.date); if (!a) return; const b = parseDate(e.end_date) || a; if (day >= a && day <= b) out.push({ kind: 'ev', time: e.time, title: pick(e.title_ar, e.title_en), loc: pick(e.location_ar, e.location_en) }); });
   calData.meets.forEach(x => { if (x.rule(day)) out.push({ kind: 'mt', time: x.m.time, title: pick(x.m.title_ar, x.m.title_en), loc: pick(x.m.location_ar, x.m.location_en) }); });
   return out.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
 }
