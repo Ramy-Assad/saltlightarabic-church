@@ -639,10 +639,92 @@ pages.prayer = async (main) => {
 };
 
 // ---------------- events
+
+// ---------------- 📅 النتيجة (تقويم شهري للمناسبات والاجتماعات)
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function anyDate(raw) {
+  const s = String(raw || '').trim().replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+  let m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+  return null;
+}
+function meetRule(m) {
+  const wd = weekday(m.weekday); if (wd == null) return null;
+  const t0 = String(m.repeat || m.frequency || m.recurrence || m['التكرار'] || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).toLowerCase();
+  const monthly = /month|شهر/.test(t0);
+  const bi = !monthly && /2|two|other|bi|fortnight|[اأإ]سبوعين/.test(t0);
+  let nth = 1;
+  if (monthly) {
+    if (/last|آخر|اخر/.test(t0)) nth = -1;
+    else { const k = t0.match(/[1-4]/); nth = k ? +k[0] : /second|تاني|ثاني/.test(t0) ? 2 : /third|تالت|ثالث/.test(t0) ? 3 : /fourth|رابع/.test(t0) ? 4 : 1; }
+  }
+  const start = anyDate(m.start_date || m.start || m.date || m['تاريخ البداية']);
+  const skip = new Set(String(m.skip || m.cancel || m.cancelled || m['إلغاء'] || '').split(/[,،;\n]+/).map(anyDate).filter(Boolean).map(ymd));
+  return d => {
+    if (d.getDay() !== wd || skip.has(ymd(d))) return false;
+    if (start && d < start) return false;
+    if (monthly) {
+      if (nth < 0) return d.getDate() + 7 > new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      return Math.floor((d.getDate() - 1) / 7) + 1 === nth;
+    }
+    if (bi && start) return Math.floor(Math.round((d - start) / 864e5) / 7) % 2 === 0;
+    return true;
+  };
+}
+const calState = { y: 0, m: 0, sel: '' };
+let calData = null;
+function calItems(day) {
+  const k = ymd(day), out = [];
+  calData.events.forEach(e => { if (e.date && ymd(parseDate(e.date) || new Date(0)) === k) out.push({ kind: 'ev', time: e.time, title: pick(e.title_ar, e.title_en), loc: pick(e.location_ar, e.location_en) }); });
+  calData.meets.forEach(x => { if (x.rule(day)) out.push({ kind: 'mt', time: x.m.time, title: pick(x.m.title_ar, x.m.title_en), loc: pick(x.m.location_ar, x.m.location_en) }); });
+  return out.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+}
+function renderCal() {
+  const box = $('#calBox'); if (!box || !calData) return;
+  const { y, m } = calState, first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const todayK = ymd(new Date());
+  const names = en() ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+  let cells = '';
+  for (let i = 0; i < first.getDay(); i++) cells += '<div class="cal-d empty"></div>';
+  for (let d = 1; d <= days; d++) {
+    const day = new Date(y, m, d), k = ymd(day), it = calItems(day);
+    const ev = it.some(x => x.kind === 'ev'), mt = it.some(x => x.kind === 'mt');
+    cells += `<button type="button" class="cal-d${k === todayK ? ' today' : ''}${k === calState.sel ? ' sel' : ''}${ev ? ' has-ev' : ''}" data-cal="${k}">
+      <span class="n">${d}</span>${it.length ? `<span class="dots">${ev ? '<i class="ev"></i>' : ''}${mt ? '<i class="mt"></i>' : ''}</span>` : ''}
+      ${it.length ? `<span class="cal-t">${esc(it[0].title)}${it.length > 1 ? ` +${it.length - 1}` : ''}</span>` : ''}</button>`;
+  }
+  const sel = calState.sel ? anyDate(calState.sel) : null;
+  const list = sel ? calItems(sel) : [];
+  box.innerHTML = `<div class="cal">
+    <div class="cal-head"><button type="button" class="cal-nav" data-calnav="-1" aria-label="prev">${en() ? '‹' : '›'}</button>
+      <h3>${(en() ? MONTHS_EN : MONTHS_AR)[m]} ${y}</h3>
+      <button type="button" class="cal-nav" data-calnav="1" aria-label="next">${en() ? '›' : '‹'}</button></div>
+    <div class="cal-grid">${names.map(n => `<div class="cal-w">${n}</div>`).join('')}${cells}</div>
+    <div class="cal-key"><span><i class="ev"></i>${t('مناسبة', 'Event')}</span><span><i class="mt"></i>${t('اجتماع', 'Meeting')}</span></div>
+    ${sel ? `<div class="cal-list"><h4>${fmtDate(sel)}</h4>${list.length ? list.map(x => `<div class="cal-item ${x.kind}"><b>${esc(x.title)}</b><span>${x.time ? fmtTime(x.time) : ''}${x.loc ? SEP() + esc(x.loc) : ''}</span></div>`).join('') : `<p class="muted" style="margin:0">${t('لا شيء في هذا اليوم', 'Nothing on this day')}</p>`}</div>` : ''}
+  </div>`;
+}
+document.addEventListener('click', e => {
+  const n = e.target.closest('[data-calnav]');
+  if (n) { const d = new Date(calState.y, calState.m + +n.dataset.calnav, 1); calState.y = d.getFullYear(); calState.m = d.getMonth(); calState.sel = ''; renderCal(); return; }
+  const c = e.target.closest('[data-cal]');
+  if (c) { calState.sel = c.dataset.cal === calState.sel ? '' : c.dataset.cal; renderCal(); }
+});
+async function loadCal() {
+  const now = new Date(); calState.y = now.getFullYear(); calState.m = now.getMonth(); calState.sel = ymd(now);
+  try {
+    const [events, meetings] = await Promise.all([sheet('events'), sheet('meetings')]);
+    calData = { events, meets: meetings.filter(m => (m.skip || '').toLowerCase() !== 'yes').map(m => ({ m, rule: meetRule(m) })).filter(x => x.rule) };
+    renderCal();
+  } catch (e) { const b = $('#calBox'); if (b) b.innerHTML = ''; }
+}
+
 pages.events = async (main) => {
   main.innerHTML = pageHero('المناسبات والاجتماعات', 'Events & gatherings') + `
   <section class="sec"><div class="wrap"><h2 class="display" style="color:var(--navy)">${t('المناسبات القادمة', 'Upcoming events')}</h2><div id="ev">${skel(3)}</div></div></section>
-  <section class="sec sec-soft"><div class="wrap"><h2 class="display" style="color:var(--navy)">${t('الاجتماعات الأسبوعية', 'Weekly gatherings')}</h2><div id="mt">${skel(3)}</div></div></section>`;
+  <section class="sec sec-soft"><div class="wrap"><h2 class="display" style="color:var(--navy)">${t('الاجتماعات الأسبوعية', 'Weekly gatherings')}</h2><div id="mt">${skel(3)}</div></div></section>
+  <section class="sec"><div class="wrap"><h2 class="display" style="color:var(--navy)">${t('النتيجة', 'Calendar')}</h2><div id="calBox">${skel(1, 'g1')}</div></div></section>`;
+  loadCal();
   sheet('events').then(list => {
     const up = upcoming(list);
     $('#ev').innerHTML = up.length ? `<div class="grid g3">${up.map(eventCard).join('')}</div>` : `<p class="empty">${t('لا توجد مناسبات قادمة حاليًا', 'No upcoming events right now')}</p>`;
