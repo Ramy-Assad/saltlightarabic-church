@@ -451,32 +451,53 @@ function nextService() {
   SPECIAL_SERVICES.forEach(x => cands.push({ start: wall(x.at), len: x.len, ar: x.ar, en: x.en }));
   const up = cands.filter(c => now < new Date(c.start.getTime() + c.len * 60000)).sort((a, b) => a.start - b.start);
   const c = up[0];
-  if (!c) return { live: false, ms: 0, date: now };
-  if (now >= new Date(c.start.getTime() - 10 * 60000)) return { live: true, ar: c.ar, en: c.en };
-  return { live: false, ms: c.start - now, at: c.start, ar: c.ar, en: c.en,
+  const later = up.slice(1, 3).map(x => ({ at: x.start, ar: x.ar, en: x.en }));
+  if (!c) return { live: false, ms: 0, date: now, later };
+  if (now >= new Date(c.start.getTime() - 10 * 60000)) return { live: true, ar: c.ar, en: c.en, later };
+  return { live: false, ms: c.start - now, at: c.start, ar: c.ar, en: c.en, later,
     date: new Date(c.start.getUTCFullYear(), c.start.getUTCMonth(), c.start.getUTCDate()) };
 }
 const fmtClock = d => { const h = d.getUTCHours(), m = d.getUTCMinutes(); const h12 = ((h + 11) % 12) + 1; const mm = m ? ':' + String(m).padStart(2, '0') : ':00';
   return en() ? `${h12}${mm} ${h < 12 ? 'am' : 'pm'}` : `${num(h12 + mm)} ${h < 12 ? 'صباحًا' : (h < 17 ? 'ظهرًا' : 'مساءً')}`; };
 const countdownBox = (compact = false) => `<div class="cd${compact ? ' cd-compact' : ''}" data-cd aria-live="polite"></div>`;
+const westDigits = x => String(x).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 function tickCountdowns() {
   const els = document.querySelectorAll('[data-cd]');
   if (!els.length) return;
   const n = nextService();
+  const laterHTML = n.later && n.later.length ? `<p class="cd-next"><b>${t('بعدها', 'Coming up')}</b>${n.later.map(x =>
+    `<br>${x.ar ? t(x.ar, x.en) : t('خدمة الأحد', 'Sunday service')} — ${westDigits(fmtDate(new Date(x.at.getUTCFullYear(), x.at.getUTCMonth(), x.at.getUTCDate())))} · ${westDigits(fmtClock(x.at))}`).join('')}</p>` : '';
   els.forEach(el => {
     if (n.live) {
-      el.innerHTML = `<a class="cd-live" href="#/live"><span class="cd-dot"></span>${t('مباشر الآن', 'LIVE NOW')}${n.ar ? ' — ' + t(n.ar, n.en) : ''} — ${t('شاهد البث', 'watch')}</a>`;
+      const key = 'live' + (n.ar || '');
+      if (el.dataset.key !== key) {
+        el.dataset.key = key;
+        el.innerHTML = `<a class="cd-live" href="#/live"><span class="cd-dot"></span>${t('مباشر الآن', 'LIVE NOW')}${n.ar ? ' — ' + t(n.ar, n.en) : ''} — ${t('شاهد البث', 'watch')}</a>${laterHTML}`;
+      }
       return;
     }
-    const tot = Math.max(0, Math.floor(n.ms / 60000));
-    const d = Math.floor(tot / 1440), h = Math.floor((tot % 1440) / 60), m = tot % 60;
-    const unit = (v, ar, e) => `<div class="cd-u"><b>${num(v)}</b><span>${t(ar, e)}</span></div>`;
-    el.innerHTML = `<p class="cd-t">${n.ar ? t(n.ar, n.en) : t('البث المباشر القادم', 'Next live service')}</p>
-      <div class="cd-row">${unit(d, 'يوم', d === 1 ? 'day' : 'days')}${unit(h, 'ساعة', h === 1 ? 'hour' : 'hours')}${unit(m, 'دقيقة', m === 1 ? 'min' : 'mins')}</div>
-      <p class="cd-when">${fmtDate(n.date)} — ${t('الساعة', 'at')} ${fmtClock(n.at)} ${t('بتوقيت ملبورن', 'Melbourne time')}</p>`;
+    const secs = Math.max(0, Math.floor(n.ms / 1000));
+    const vals = [Math.floor(secs / 86400), Math.floor((secs % 86400) / 3600), Math.floor((secs % 3600) / 60), secs % 60];
+    const key = String(n.at && n.at.getTime()) + en();
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      const labels = [t('يوم', 'days'), t('ساعة', 'hours'), t('دقيقة', 'mins'), t('ثانية', 'secs')];
+      el.innerHTML = `<p class="cd-t">${n.ar ? t(n.ar, n.en) : t('البث المباشر القادم', 'Next live service')}</p>
+        <div class="cd-row">${labels.map((l, k) => `<div class="cd-u"><div class="cd-num" dir="ltr" data-u="${k}"><span class="cd-d"></span><span class="cd-d"></span></div><span class="cd-l">${l}</span></div>`).join('')}</div>
+        <p class="cd-when">${westDigits(fmtDate(n.date))} — ${t('الساعة', 'at')} ${westDigits(fmtClock(n.at))} ${t('بتوقيت ملبورن', 'Melbourne time')}</p>${laterHTML}`;
+    }
+    vals.forEach((v, k) => {
+      const digits = String(Math.min(v, 99)).padStart(2, '0');
+      el.querySelectorAll(`[data-u="${k}"] .cd-d`).forEach((d, i) => {
+        if (d.textContent === digits[i]) return;
+        const first = d.textContent === '';
+        d.textContent = digits[i];
+        if (!first) { d.classList.remove('flip'); void d.offsetWidth; d.classList.add('flip'); }
+      });
+    });
   });
 }
-setInterval(tickCountdowns, 20000);
+setInterval(tickCountdowns, 1000);
 
 
 // ---------------- 📺 فيديوهات يوتيوب (من السيرفر: البث الحالي + آخر الفيديوهات)
