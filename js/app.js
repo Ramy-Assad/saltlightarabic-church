@@ -378,25 +378,58 @@ async function renderSermonTeaser() {
 }
 
 // ---------------- sermon
-pages.sermon = async (main) => {
+let sermonArc = null;
+const sermonArchive = () => (sermonArc = sermonArc || hubGet('sermons_archive').then(d => (d && d.ok ? d.items : [])).catch(() => { sermonArc = null; return []; }));
+const sermonPts = s => String(s.points || '').split('\n').map(x => x.trim().replace(/^[-•*\d٠-٩.)\s]+/, '')).filter(Boolean);
+const sermonVid = s => (String(s.link || '').match(/(?:youtu\.be\/|v=|live\/|embed\/)([\w-]{11})/) || [])[1];
+function sermonBody(s) {
+  const pts = sermonPts(s), vid = sermonVid(s);
+  return `<h2 class="display" style="color:var(--navy)">${esc(s.title)}</h2>
+      <div class="meta">${esc(s.speaker || '')}${s.speaker ? SEP() : ''}${fmtDate(parseDate(s.date))}</div>
+      ${s.ref ? `<p style="margin:14px 0 0"><span class="ref-chip">📖 ${esc(s.ref)}</span></p>` : ''}
+      ${pts.length ? `<h3 style="margin:22px 0 0">${t('النقاط الرئيسية', 'Main points')}</h3><ol class="points">${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}
+      ${vid ? `<div class="video" style="margin-top:20px"><iframe loading="lazy" title="sermon" allowfullscreen allow="encrypted-media; picture-in-picture" src="https://www.youtube.com/embed/${vid}"></iframe></div>` : (s.link ? `<a class="pill pill-navy" href="${esc(s.link)}" target="_blank" rel="noopener">▶ ${t('شاهد العظة', 'Watch the sermon')}</a>` : '')}`;
+}
+const pubQa = q => `<div class="qa"><div class="q">❓ ${nl2br(q.q)}</div><div class="a"><b>${t('ردّ القسيس', "Pastor's answer")}</b>${nl2br(q.a)}</div></div>`;
+function sermonArchiveList(items, curId) {
+  const old = items.filter(x => x.id !== curId);
+  if (!old.length) return '';
+  return `<h2 class="display" style="color:var(--navy);margin-top:60px">${t('العظات السابقة', 'Past sermons')}</h2>
+    <div class="grid g3">${old.map(x => `<a class="card card-pad sermon-item fade-in" href="#/sermon/${esc(x.id)}">
+      <div class="meta">🗓 ${fmtDate(parseDate(x.date))}</div>
+      <h3 style="margin:6px 0 4px">${esc(x.title)}</h3>
+      ${x.speaker ? `<div class="meta">🎤 ${esc(x.speaker)}</div>` : ''}
+      ${x.ref ? `<div class="meta">📖 ${esc(x.ref)}</div>` : ''}
+      <div class="meta" style="margin-top:8px">${x.qa.length ? `❓ ${x.qa.length} ${t('سؤال وجواب', 'Q&A')}` : ''}${sermonVid(x) ? `${x.qa.length ? SEP() : ''}▶ ${t('فيديو', 'Video')}` : ''}</div>
+    </a>`).join('')}</div>`;
+}
+
+pages.sermon = async (main, rest = []) => {
+  if (rest[0]) {
+    main.innerHTML = pageHero('عظة', 'Sermon') + `<section class="sec"><div class="wrap" id="sBox">${skel(2, 'g2')}</div></section>`;
+    const items = await sermonArchive();
+    const s = items.find(x => x.id === rest[0]);
+    const box = $('#sBox'); if (!box) return;
+    if (!s) { box.innerHTML = `<p class="empty">${t('العظة غير موجودة.', 'Sermon not found.')}</p><p class="center"><a class="pill pill-navy" href="#/sermon">${t('عظة اليوم', "Today's sermon")}</a></p>`; return; }
+    box.innerHTML = `<a href="#/sermon" class="gal-back">${t('→ عظة اليوم', "← Today's sermon")}</a>
+      <div class="grid g2" style="align-items:start;margin-top:14px">
+        <div class="card card-pad gold-top">${sermonBody(s)}</div>
+        <div>${s.qa.length ? `<div class="card card-pad"><h3>${t('أسئلة وأجوبة', 'Questions & answers')}</h3>${s.qa.map(pubQa).join('')}</div>`
+          : `<div class="card card-pad"><p class="muted" style="margin:0">${t('لا توجد أسئلة منشورة لهذه العظة.', 'No published questions for this sermon.')}</p></div>`}</div>
+      </div>${sermonArchiveList(items, s.id)}`;
+    return;
+  }
   main.innerHTML = pageHero('عظة اليوم', "Today's sermon", 'النقاط الرئيسية للعظة، واسأل القسيس عن أي شيء فيها.', 'The main points of the sermon — and ask the pastor your questions.') +
     `<section class="sec"><div class="wrap" id="sBox">${skel(2, 'g2')}</div></section>`;
   let r;
   try { r = await sermonData(true); } catch (e) { $('#sBox').innerHTML = `<p class="empty">${t('تعذّر التحميل، حاول مرة أخرى.', 'Could not load. Please try again.')}</p>`; return; }
   const s = r.sermon;
   if (!s) { $('#sBox').innerHTML = `<p class="empty">${t('لم تُنشر عظة بعد.', 'No sermon has been posted yet.')}</p>`; return; }
-  const pts = String(s.points || '').split('\n').map(x => x.trim().replace(/^[-•*\d٠-٩.)\s]+/, '')).filter(Boolean);
   const qaHtml = (q, mine) => `<div class="qa"><div class="q">❓ ${nl2br(q.q)}</div>
     ${q.answered ? `<div class="a"><b>${t('ردّ القسيس', "Pastor's answer")}</b>${nl2br(q.a)}</div>` : `<div class="meta">⏳ ${t('في انتظار ردّ القسيس', "Waiting for the pastor's answer")}</div>`}
     ${mine && q.answered ? `<div class="meta">${q.public ? t('🌍 نُشر للجميع بدون اسمك', '🌍 Shared with everyone without your name') : t('🔒 هذا الرد لك وحدك', '🔒 This answer is for you only')}</div>` : ''}</div>`;
-  const vid = (String(s.link || '').match(/(?:youtu\.be\/|v=|live\/|embed\/)([\w-]{11})/) || [])[1];
   $('#sBox').innerHTML = `<div class="grid g2" style="align-items:start">
-    <div class="card card-pad gold-top">
-      <h2 class="display" style="color:var(--navy)">${esc(s.title)}</h2>
-      <div class="meta">${esc(s.speaker || '')}${s.speaker ? SEP() : ''}${fmtDate(parseDate(s.date))}</div>
-      ${s.ref ? `<p style="margin:14px 0 0"><span class="ref-chip">📖 ${esc(s.ref)}</span></p>` : ''}
-      ${pts.length ? `<h3 style="margin:22px 0 0">${t('النقاط الرئيسية', 'Main points')}</h3><ol class="points">${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}
-      ${vid ? `<div class="video" style="margin-top:20px"><iframe loading="lazy" title="sermon" allowfullscreen allow="encrypted-media; picture-in-picture" src="https://www.youtube.com/embed/${vid}"></iframe></div>` : (s.link ? `<a class="pill pill-navy" href="${esc(s.link)}" target="_blank" rel="noopener">▶ ${t('شاهد العظة', 'Watch the sermon')}</a>` : '')}
+    <div class="card card-pad gold-top">${sermonBody(s)}
     </div>
     <div>
       <div class="card card-pad">
@@ -410,7 +443,8 @@ pages.sermon = async (main) => {
       </div>
       ${r.mine && r.mine.length ? `<div class="card card-pad" style="margin-top:22px"><h3>${t('أسئلتي', 'My questions')}</h3>${r.mine.map(q => qaHtml(q, true)).join('')}</div>` : ''}
       ${r.qa && r.qa.length ? `<div class="card card-pad" style="margin-top:22px"><h3>${t('أسئلة وأجوبة', 'Questions & answers')}</h3>${r.qa.map(q => qaHtml(q)).join('')}</div>` : ''}
-    </div></div>`;
+    </div></div><div id="sArc"></div>`;
+  sermonArchive().then(items => { const el = $('#sArc'); if (el) el.innerHTML = sermonArchiveList(items, s.id); });
   $('#askForm').addEventListener('submit', async e => {
     e.preventDefault();
     const f = e.target, btn = f.querySelector('button'), q = f.q.value.trim();
