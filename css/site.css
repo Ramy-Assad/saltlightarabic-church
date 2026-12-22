@@ -462,3 +462,24 @@ details summary{cursor:pointer;font-weight:800;color:var(--navy);margin:14px 0}
 .soon{aspect-ratio:16/9;border-radius:var(--radius);background:linear-gradient(135deg,var(--navy),var(--navy-2));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
 .soon h3{margin:10px 0 6px;font-size:1.5rem}.soon p{margin:0;color:#cfd8e6}
 .video.skeleton{background:#e9edf2}
+
+/* 📷 gallery */
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.gal-home{grid-template-columns:repeat(4,1fr)}
+.gal-item{padding:0;border:0;background:#e9edf2;border-radius:14px;overflow:hidden;aspect-ratio:4/3;cursor:zoom-in;display:block}
+.gal-item img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}
+.gal-item:hover img{transform:scale(1.06)}
+.gal-back{font-weight:700;color:var(--gold-dark)}
+.album{display:block;color:inherit;text-decoration:none}
+.album-cover{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:3px;aspect-ratio:16/10;background:#e9edf2}
+.album-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.album-cover img:first-child{grid-row:1/3}
+.album-cover img:only-child{grid-column:1/3}
+.lb{position:fixed;inset:0;background:rgba(5,12,28,.94);z-index:1000;display:none;align-items:center;justify-content:center}
+.lb.open{display:flex}
+.lb img{max-width:92vw;max-height:84vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.lb-x{position:absolute;top:16px;inset-inline-end:18px;background:none;border:0;color:#fff;font-size:30px;cursor:pointer}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.12);border:0;color:#fff;font-size:44px;width:56px;height:76px;border-radius:12px;cursor:pointer}
+.lb-prev{inset-inline-start:16px}.lb-next{inset-inline-end:16px}
+.lb-cap{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#dfe6f2;font-size:.95rem}
+@media (max-width:700px){.gal-home{grid-template-columns:repeat(2,1fr)}.gal-grid{grid-template-columns:repeat(2,1fr);gap:8px}.lb-nav{display:none}}

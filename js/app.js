@@ -259,7 +259,7 @@ pages[''] = async (main) => {
   <section class="sec"><div class="wrap grid g2" style="align-items:center">
     <div>
       <h2 class="display" style="color:var(--navy)">${t('زُرنا هذا الأحد', 'Visit us this Sunday')}</h2>
-      <p class="kicker">${t('اجتماع العبادة العربي — الأحد ١:٠٠ ظهرًا', 'Arabic service — Sundays 1:00 pm')}</p>
+      <p class="kicker">${t('اجتماع العبادة العربي — الأحد 1:00 ظهرًا', 'Arabic service — Sundays 1:00 pm')}</p>
       <p class="ltr" style="font-weight:700">${ADDRESS}</p>
       <p class="muted">${t('ترانيم وتسبيح، وعظة من الكتاب المقدس، ومدارس أحد للأطفال، ووقت شركة وتعارف بعد الاجتماع.', 'Worship, a message from the Bible, Sunday school for kids, and fellowship time after the service.')}</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -290,9 +290,14 @@ pages[''] = async (main) => {
     <div id="homeVid"><div class="video skeleton"></div></div>
     <div>
       <h2 class="display" style="color:var(--navy)">${t('شاهد العظات', 'Watch the sermons')}</h2>
-      <p class="muted">${t('فاتك اجتماع؟ شاهد العظات والاجتماعات السابقة، أو تابعنا مباشرة كل أحد الساعة ١ ظهرًا.', 'Missed a Sunday? Watch past sermons and services, or join us live every Sunday at 1 pm.')}</p>
+      <p class="muted">${t('فاتك اجتماع؟ شاهد العظات والاجتماعات السابقة، أو تابعنا مباشرة كل أحد الساعة 1 ظهرًا.', 'Missed a Sunday? Watch past sermons and services, or join us live every Sunday at 1 pm.')}</p>
       <a class="pill pill-navy" href="#/live">${t('البث المباشر', 'Live stream')}</a>
     </div>
+  </div></section>
+
+  <section class="sec sec-soft" id="homeGal" hidden><div class="wrap">
+    <div class="sec-head"><h2 class="display" style="color:var(--navy)">${t('من حياة الكنيسة', 'Church life')}</h2><a href="#/gallery">${t('كل الصور ←', 'All photos →')}</a></div>
+    <div class="gal-grid gal-home" id="homeGalGrid"></div>
   </div></section>
 
   <section class="sec sec-soft"><div class="wrap grid g2" style="align-items:center">
@@ -528,7 +533,7 @@ document.addEventListener('click', e => {
 
 // ---------------- live
 pages.live = async (main) => {
-  main.innerHTML = pageHero('البث المباشر', 'Watch live', 'اجتماع العبادة مباشرة كل أحد الساعة ١:٠٠ ظهرًا (بتوقيت ملبورن).', 'Our Sunday service streams live every Sunday at 1:00 pm (Melbourne time).') + `
+  main.innerHTML = pageHero('البث المباشر', 'Watch live', 'اجتماع العبادة مباشرة كل أحد الساعة 1:00 ظهرًا (بتوقيت ملبورن).', 'Our Sunday service streams live every Sunday at 1:00 pm (Melbourne time).') + `
   <section class="sec"><div class="wrap">
     ${countdownBox()}
     <div id="ytStage"><div class="video skeleton"></div></div>
@@ -551,7 +556,7 @@ pages.live = async (main) => {
   } else if (f.videos[0]) {
     stage.innerHTML = ytPoster(f.videos[0], t('آخر خدمة', 'Latest service'));
   } else {
-    stage.innerHTML = `<div class="soon"><h3>${t('لا يوجد بث الآن', 'We are not live right now')}</h3><p>${t('تابعنا كل أحد الساعة ١ ظهرًا.', 'Join us every Sunday at 1 pm.')}</p></div>`;
+    stage.innerHTML = `<div class="soon"><h3>${t('لا يوجد بث الآن', 'We are not live right now')}</h3><p>${t('تابعنا كل أحد الساعة 1 ظهرًا.', 'Join us every Sunday at 1 pm.')}</p></div>`;
   }
   if (list) list.innerHTML = f.videos.length ? videoGrid(f.videos.slice(f.live || n.live ? 0 : 1, 13))
     : `<p class="muted center">${t('شاهد كل الاجتماعات على قناة يوتيوب.', 'Watch all services on our YouTube channel.')} <a href="https://www.youtube.com/channel/${YT_CHANNEL}/streams" target="_blank" rel="noopener">YouTube ↗</a></p>`;
@@ -660,7 +665,7 @@ pages.visit = async (main) => {
       <h2 class="display" style="color:var(--navy)">${t('ماذا تتوقع؟', 'What to expect')}</h2>
       <div class="grid" style="gap:16px">${expect.map(x => `<div class="expect"><span class="ic">${x[0]}</span><div><b>${t(x[1], x[2])}</b></div></div>`).join('')}</div>
       <h3 style="margin-top:30px;color:var(--navy)">${t('متى وأين؟', 'When & where')}</h3>
-      <p><b>${t('كل أحد الساعة ١:٠٠ ظهرًا', 'Every Sunday at 1:00 pm')}</b><br><span class="ltr">${ADDRESS}</span></p>
+      <p><b>${t('كل أحد الساعة 1:00 ظهرًا', 'Every Sunday at 1:00 pm')}</b><br><span class="ltr">${ADDRESS}</span></p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <a class="pill pill-navy" href="tel:${PHONE}">📞 ${t('اتصل', 'Call')}</a>
         <a class="pill pill-line" href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp</a>
@@ -694,6 +699,84 @@ pages.visit = async (main) => {
     btn.disabled = false;
   });
 };
+
+// ---------------- 📷 معرض الصور (ألبومات من Google Drive)
+const galImg = (id, w = 800) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+let galCache = null;
+function galleryData() {
+  if (!galCache) galCache = hubGet('gallery').then(d => (d && d.ok ? d.albums : [])).catch(() => { galCache = null; return []; });
+  return galCache;
+}
+function fmtAlbumDate(d) {
+  try { return new Date(d + 'T12:00:00').toLocaleDateString(lang === 'en' ? 'en-AU' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; }
+}
+const galThumb = (albumId, i, id, w) => `<button class="gal-item" type="button" data-gal="${esc(albumId)}" data-i="${i}" aria-label="${t('عرض الصورة', 'View photo')}"><img src="${galImg(id, w)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`;
+
+pages.gallery = async (main, rest) => {
+  main.innerHTML = pageHero('صور الكنيسة', 'Photo gallery', 'لحظات من خدماتنا ومناسباتنا.', 'Moments from our services and events.') + `
+  <section class="sec"><div class="wrap" id="galBox">${skel(6)}</div></section>`;
+  const albums = await galleryData();
+  const box = $('#galBox'); if (!box) return;
+  if (!albums.length) { box.innerHTML = `<p class="empty">${t('لا توجد صور بعد', 'No photos yet')}</p>`; return; }
+  const one = rest[0] && albums.find(a => a.id === rest[0]);
+  if (one) {
+    box.innerHTML = `<a href="#/gallery" class="gal-back">${t('→ كل الألبومات', '← All albums')}</a>
+      <h2 class="display" style="color:var(--navy);margin:10px 0 4px">${esc(one.name)}</h2>
+      <p class="muted" style="margin:0 0 22px">${fmtAlbumDate(one.date)} · ${one.photos.length} ${t('صورة', 'photos')}</p>
+      <div class="gal-grid">${one.photos.map((p, i) => galThumb(one.id, i, p.id, 600)).join('')}</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="grid g3">${albums.map(a => `<a class="card album fade-in" href="#/gallery/${esc(a.id)}">
+      <div class="album-cover">${a.photos.slice(0, 3).map(p => `<img src="${galImg(p.id, 700)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>
+      <div class="card-pad"><h3>${esc(a.name)}</h3><div class="meta">🗓 ${fmtAlbumDate(a.date)} · 📷 ${a.photos.length}</div></div></a>`).join('')}</div>`;
+};
+
+function homeGallery() {
+  const sec = $('#homeGal'); if (!sec) return;
+  galleryData().then(albums => {
+    const all = []; albums.forEach(a => a.photos.forEach((p, i) => all.push([a.id, i, p.id])));
+    if (all.length < 4 || !$('#homeGal')) return;
+    $('#homeGalGrid').innerHTML = all.slice(0, 8).map(([aid, i, id]) => galThumb(aid, i, id, 500)).join('');
+    sec.hidden = false;
+  });
+}
+
+// lightbox
+let lb = null;
+function openLightbox(albumId, i) {
+  galleryData().then(albums => {
+    const a = albums.find(x => x.id === albumId); if (!a) return;
+    if (!lb) {
+      lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true');
+      lb.innerHTML = `<button class="lb-x" type="button" aria-label="Close">✕</button><button class="lb-nav lb-prev" type="button" aria-label="Previous">‹</button>
+        <img alt="" referrerpolicy="no-referrer"><button class="lb-nav lb-next" type="button" aria-label="Next">›</button><div class="lb-cap"></div>`;
+      document.body.appendChild(lb);
+      lb.addEventListener('click', e => {
+        if (e.target.closest('.lb-prev')) return lbGo(-1);
+        if (e.target.closest('.lb-next')) return lbGo(1);
+        if (e.target.closest('.lb-x') || e.target === lb) closeLightbox();
+      });
+      document.addEventListener('keydown', e => {
+        if (!lb || !lb.classList.contains('open')) return;
+        if (e.key === 'Escape') closeLightbox();
+        const f = en() ? 1 : -1; if (e.key === 'ArrowRight') lbGo(f); if (e.key === 'ArrowLeft') lbGo(-f);
+      });
+      let x0 = null;
+      lb.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+      lb.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) lbGo((dx < 0) === en() ? 1 : -1); x0 = null; });
+    }
+    lb._a = a; lb._i = i; lbShow(); lb.classList.add('open'); document.body.style.overflow = 'hidden';
+  });
+}
+function lbShow() {
+  const a = lb._a, n = a.photos.length; lb._i = (lb._i + n) % n;
+  lb.querySelector('img').src = galImg(a.photos[lb._i].id, 1600);
+  lb.querySelector('.lb-cap').textContent = `${a.name} · ${lb._i + 1} / ${n}`;
+  [1, -1].forEach(d => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.src = galImg(a.photos[(lb._i + d + n) % n].id, 1600); });
+}
+function lbGo(d) { lb._i += d; lbShow(); }
+function closeLightbox() { lb.classList.remove('open'); document.body.style.overflow = ''; }
+document.addEventListener('click', e => { const g = e.target.closest('[data-gal]'); if (g) openLightbox(g.dataset.gal, +g.dataset.i); });
 
 pages['404'] = async (main) => {
   main.innerHTML = pageHero('الصفحة غير موجودة', 'Page not found') + `<section class="sec center"><a class="pill pill-navy" href="#/">${t('الرئيسية', 'Home')}</a></section>`;
@@ -767,6 +850,7 @@ async function route() {
     hv.innerHTML = f.videos[0] ? ytPoster(f.videos[0], t('آخر خدمة', 'Latest service'))
       : `<a class="pill pill-navy" href="https://www.youtube.com/channel/${YT_CHANNEL}/streams" target="_blank" rel="noopener">YouTube ↗</a>`;
   });
+  homeGallery();
   webHit(name || 'home');
 }
 window.addEventListener('hashchange', route);
