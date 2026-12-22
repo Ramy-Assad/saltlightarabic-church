@@ -237,6 +237,7 @@ pages[''] = async (main) => {
   <section class="sec est"><div class="wrap">
     <p class="big">${t('كل أحد الساعة ١ ظهرًا', 'SUNDAYS · 1PM')}</p>
     <p class="city">${t('ساوث مورانج، ملبورن', 'SOUTH MORANG, MELBOURNE')}</p>
+    ${countdownBox(true)}
     <p class="tag">${t('نحن الخدمة العربية في Infinity Church — كنيسة واحدة تجتمع بثلاث لغات لنعرّف مدينتنا بيسوع.', 'We are the Arabic service of Infinity Church — one church meeting in three languages with a heart to introduce our city to Jesus.')}</p>
     <p class="lead muted">${t('أهلًا بك في كنيسة ملح ونور العربية. نحن عائلة من المؤمنين نجتمع لنعبد الرب ونسمع كلمته ويشجّع بعضنا بعضًا. مهما كانت خلفيتك، ستجد عندنا ترحيبًا ومحبة.', 'Welcome to Salt & Light Arabic Church. We are a family of believers who gather to worship the Lord, hear His Word and encourage one another. Whatever your background, you will find a warm welcome here.')}</p>
     <a class="pill pill-navy" style="margin-top:14px" href="#/visit">${t('أول مرة تزورنا؟', 'First time visiting?')}</a>
@@ -422,10 +423,51 @@ pages.sermon = async (main) => {
   });
 };
 
+
+// ---------------- ⏱ عدّاد البث القادم (كل أحد ١ ظهرًا بتوقيت ملبورن)
+const SERVICE_DAY = 0, SERVICE_MIN = 13 * 60, SERVICE_LEN = 120; // الأحد، ١:٠٠ ظهرًا، ساعتين
+function melNow() {
+  // الوقت "على الحائط" في ملبورن كأنه UTC (عشان الحساب يبقى بسيط ومظبوط مع التوقيت الصيفي)
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date()).map(x => [x.type, x.value]));
+  return new Date(Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second));
+}
+function nextService() {
+  const now = melNow();
+  const mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const dow = now.getUTCDay();
+  if (dow === SERVICE_DAY && mins >= SERVICE_MIN - 10 && mins < SERVICE_MIN + SERVICE_LEN) return { live: true };
+  let add = (SERVICE_DAY - dow + 7) % 7;
+  if (add === 0 && mins >= SERVICE_MIN) add = 7;
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + add, 0, SERVICE_MIN));
+  return { live: false, ms: start - now, date: new Date(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()) };
+}
+const countdownBox = (compact = false) => `<div class="cd${compact ? ' cd-compact' : ''}" data-cd aria-live="polite"></div>`;
+function tickCountdowns() {
+  const els = document.querySelectorAll('[data-cd]');
+  if (!els.length) return;
+  const n = nextService();
+  els.forEach(el => {
+    if (n.live) {
+      el.innerHTML = `<a class="cd-live" href="#/live"><span class="cd-dot"></span>${t('مباشر الآن — شاهد البث', 'LIVE NOW — watch the service')}</a>`;
+      return;
+    }
+    const tot = Math.max(0, Math.floor(n.ms / 60000));
+    const d = Math.floor(tot / 1440), h = Math.floor((tot % 1440) / 60), m = tot % 60;
+    const unit = (v, ar, e) => `<div class="cd-u"><b>${num(v)}</b><span>${t(ar, e)}</span></div>`;
+    el.innerHTML = `<p class="cd-t">${t('البث المباشر القادم', 'Next live service')}</p>
+      <div class="cd-row">${unit(d, 'يوم', d === 1 ? 'day' : 'days')}${unit(h, 'ساعة', h === 1 ? 'hour' : 'hours')}${unit(m, 'دقيقة', m === 1 ? 'min' : 'mins')}</div>
+      <p class="cd-when">${fmtDate(n.date)} — ${t('الساعة ١:٠٠ ظهرًا بتوقيت ملبورن', '1:00 pm Melbourne time')}</p>`;
+  });
+}
+setInterval(tickCountdowns, 20000);
+
 // ---------------- live
 pages.live = async (main) => {
   main.innerHTML = pageHero('البث المباشر', 'Watch live', 'اجتماع العبادة مباشرة كل أحد الساعة ١:٠٠ ظهرًا (بتوقيت ملبورن).', 'Our Sunday service streams live every Sunday at 1:00 pm (Melbourne time).') + `
   <section class="sec"><div class="wrap">
+    ${countdownBox()}
     <div class="video"><iframe title="Live" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/live_stream?channel=${YT_CHANNEL}"></iframe></div>
     <p class="note center" style="margin-top:12px">${t('إذا لم يبدأ البث بعد، شاهد آخر الاجتماعات بالأسفل.', 'If we are not live yet, watch our latest services below.')}</p>
     <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
@@ -624,7 +666,10 @@ async function route() {
   if (route._last !== location.hash) window.scrollTo({ top: 0 });
   route._last = location.hash;
   updateLiveBar();
-  try { await fn(main, parts.slice(1)); } catch (e) { console.error(e); }
+  const run = fn(main, parts.slice(1));
+  tickCountdowns();
+  try { await run; } catch (e) { console.error(e); }
+  tickCountdowns();
 }
 window.addEventListener('hashchange', route);
 $('#year').textContent = new Date().getFullYear();
