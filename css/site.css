@@ -431,16 +431,16 @@ details summary{cursor:pointer;font-weight:800;color:var(--navy);margin:14px 0}
 .cd-row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
 .cd-u{display:flex;flex-direction:column;align-items:center;gap:6px}
 .cd-num{display:flex;gap:4px;perspective:300px}
-.cd-d{display:block;width:38px;height:54px;line-height:54px;border-radius:10px;background:linear-gradient(#123e70 50%,#0d3462 50%);color:#fff;font-family:'Montserrat',sans-serif;font-weight:700;font-size:2rem;text-align:center;position:relative;box-shadow:0 4px 10px rgba(0,0,0,.25),inset 0 0 0 1px rgba(232,196,106,.25)}
+.cd-d{display:block;width:76px;height:62px;line-height:62px;letter-spacing:2px;border-radius:10px;background:linear-gradient(#123e70 50%,#0d3462 50%);color:#fff;font-family:'Montserrat',sans-serif;font-weight:700;font-size:2.3rem;text-align:center;position:relative;box-shadow:0 4px 10px rgba(0,0,0,.25),inset 0 0 0 1px rgba(232,196,106,.25)}
 .cd-d::after{content:"";position:absolute;inset-inline:0;top:50%;height:1px;background:rgba(0,0,0,.35)}
 .cd-d.flip{animation:cdflip .5s cubic-bezier(.3,1.4,.5,1)}
 @keyframes cdflip{0%{transform:rotateX(-90deg);opacity:.2}60%{opacity:1}100%{transform:rotateX(0)}}
 .cd-l{font-size:.82rem;color:#cfd8e6}
 .cd-when{margin:10px 0 0;font-size:.92rem;color:#cfd8e6}
 .cd-compact{margin:18px auto 6px;max-width:460px;padding:14px 16px 12px}
-.cd-compact .cd-d{width:32px;height:46px;line-height:46px;font-size:1.65rem}
+.cd-compact .cd-d{width:64px;height:52px;line-height:52px;font-size:1.9rem}
 .cd-next{margin:10px 0 0;font-size:.85rem;color:var(--gold-light)}
-@media (max-width:420px){.cd-d{width:30px;height:44px;line-height:44px;font-size:1.5rem}.cd-row{gap:8px}}
+@media (max-width:420px){.cd-d,.cd-compact .cd-d{width:60px;height:50px;line-height:50px;font-size:1.75rem}.cd-row{gap:8px}}
 .cd-live{display:inline-flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:1.15rem}
 .cd:has(.cd-live){background:#C62828}
 .cd-dot{width:12px;height:12px;border-radius:50%;background:#fff;animation:cdp 1.2s infinite}

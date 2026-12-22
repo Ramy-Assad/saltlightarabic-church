@@ -483,17 +483,16 @@ function tickCountdowns() {
       el.dataset.key = key;
       const labels = [t('يوم', 'days'), t('ساعة', 'hours'), t('دقيقة', 'mins'), t('ثانية', 'secs')];
       el.innerHTML = `<p class="cd-t">${n.ar ? t(n.ar, n.en) : t('البث المباشر القادم', 'Next live service')}</p>
-        <div class="cd-row">${labels.map((l, k) => `<div class="cd-u"><div class="cd-num" dir="ltr" data-u="${k}"><span class="cd-d"></span><span class="cd-d"></span></div><span class="cd-l">${l}</span></div>`).join('')}</div>
+        <div class="cd-row">${labels.map((l, k) => `<div class="cd-u"><div class="cd-num" dir="ltr" data-u="${k}"><span class="cd-d"></span></div><span class="cd-l">${l}</span></div>`).join('')}</div>
         <p class="cd-when">${westDigits(fmtDate(n.date))} — ${t('الساعة', 'at')} ${westDigits(fmtClock(n.at))} ${t('بتوقيت ملبورن', 'Melbourne time')}</p>${laterHTML}`;
     }
     vals.forEach((v, k) => {
       const digits = String(Math.min(v, 99)).padStart(2, '0');
-      el.querySelectorAll(`[data-u="${k}"] .cd-d`).forEach((d, i) => {
-        if (d.textContent === digits[i]) return;
-        const first = d.textContent === '';
-        d.textContent = digits[i];
-        if (!first) { d.classList.remove('flip'); void d.offsetWidth; d.classList.add('flip'); }
-      });
+      const d = el.querySelector(`[data-u="${k}"] .cd-d`);
+      if (!d || d.textContent === digits) return;
+      const first = d.textContent === '';
+      d.textContent = digits;
+      if (!first) { d.classList.remove('flip'); void d.offsetWidth; d.classList.add('flip'); }
     });
   });
 }
