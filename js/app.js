@@ -287,7 +287,7 @@ pages[''] = async (main) => {
   </div></section>
 
   <section class="sec"><div class="wrap grid g2" style="align-items:center">
-    <div class="video"><iframe loading="lazy" title="YouTube" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/videoseries?list=UU${YT_CHANNEL.slice(2)}"></iframe></div>
+    <div id="homeVid"><div class="video skeleton"></div></div>
     <div>
       <h2 class="display" style="color:var(--navy)">${t('شاهد العظات', 'Watch the sermons')}</h2>
       <p class="muted">${t('فاتك اجتماع؟ شاهد العظات والاجتماعات السابقة، أو تابعنا مباشرة كل أحد الساعة ١ ظهرًا.', 'Missed a Sunday? Watch past sermons and services, or join us live every Sunday at 1 pm.')}</p>
@@ -433,16 +433,31 @@ function melNow() {
     .formatToParts(new Date()).map(x => [x.type, x.value]));
   return new Date(Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second));
 }
+// خدمات خاصة (وقت ملبورن) — بتظهر في العدّاد قبل الأحد لو أقرب
+const SPECIAL_SERVICES = [
+  { at: '2026-12-24T19:00', len: 150, ar: 'خدمة ليلة عيد الميلاد', en: 'Christmas Eve service' },
+  { at: '2026-12-31T20:00', len: 270, ar: 'سهرة ليلة رأس السنة', en: "New Year's Eve service" },
+];
+const wall = iso => { const [d, h] = iso.split('T'); const [y, mo, da] = d.split('-').map(Number); const [hh, mm] = h.split(':').map(Number); return new Date(Date.UTC(y, mo - 1, da, hh, mm)); };
 function nextService() {
   const now = melNow();
   const mins = now.getUTCHours() * 60 + now.getUTCMinutes();
   const dow = now.getUTCDay();
-  if (dow === SERVICE_DAY && mins >= SERVICE_MIN - 10 && mins < SERVICE_MIN + SERVICE_LEN) return { live: true };
+  const cands = [];
+  // الأحد الجاي (أو الحالي)
   let add = (SERVICE_DAY - dow + 7) % 7;
-  if (add === 0 && mins >= SERVICE_MIN) add = 7;
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + add, 0, SERVICE_MIN));
-  return { live: false, ms: start - now, date: new Date(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()) };
+  if (add === 0 && mins >= SERVICE_MIN + SERVICE_LEN) add = 7;
+  cands.push({ start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + add, 0, SERVICE_MIN)), len: SERVICE_LEN, ar: '', en: '' });
+  SPECIAL_SERVICES.forEach(x => cands.push({ start: wall(x.at), len: x.len, ar: x.ar, en: x.en }));
+  const up = cands.filter(c => now < new Date(c.start.getTime() + c.len * 60000)).sort((a, b) => a.start - b.start);
+  const c = up[0];
+  if (!c) return { live: false, ms: 0, date: now };
+  if (now >= new Date(c.start.getTime() - 10 * 60000)) return { live: true, ar: c.ar, en: c.en };
+  return { live: false, ms: c.start - now, at: c.start, ar: c.ar, en: c.en,
+    date: new Date(c.start.getUTCFullYear(), c.start.getUTCMonth(), c.start.getUTCDate()) };
 }
+const fmtClock = d => { const h = d.getUTCHours(), m = d.getUTCMinutes(); const h12 = ((h + 11) % 12) + 1; const mm = m ? ':' + String(m).padStart(2, '0') : ':00';
+  return en() ? `${h12}${mm} ${h < 12 ? 'am' : 'pm'}` : `${num(h12 + mm)} ${h < 12 ? 'صباحًا' : (h < 17 ? 'ظهرًا' : 'مساءً')}`; };
 const countdownBox = (compact = false) => `<div class="cd${compact ? ' cd-compact' : ''}" data-cd aria-live="polite"></div>`;
 function tickCountdowns() {
   const els = document.querySelectorAll('[data-cd]');
@@ -450,33 +465,76 @@ function tickCountdowns() {
   const n = nextService();
   els.forEach(el => {
     if (n.live) {
-      el.innerHTML = `<a class="cd-live" href="#/live"><span class="cd-dot"></span>${t('مباشر الآن — شاهد البث', 'LIVE NOW — watch the service')}</a>`;
+      el.innerHTML = `<a class="cd-live" href="#/live"><span class="cd-dot"></span>${t('مباشر الآن', 'LIVE NOW')}${n.ar ? ' — ' + t(n.ar, n.en) : ''} — ${t('شاهد البث', 'watch')}</a>`;
       return;
     }
     const tot = Math.max(0, Math.floor(n.ms / 60000));
     const d = Math.floor(tot / 1440), h = Math.floor((tot % 1440) / 60), m = tot % 60;
     const unit = (v, ar, e) => `<div class="cd-u"><b>${num(v)}</b><span>${t(ar, e)}</span></div>`;
-    el.innerHTML = `<p class="cd-t">${t('البث المباشر القادم', 'Next live service')}</p>
+    el.innerHTML = `<p class="cd-t">${n.ar ? t(n.ar, n.en) : t('البث المباشر القادم', 'Next live service')}</p>
       <div class="cd-row">${unit(d, 'يوم', d === 1 ? 'day' : 'days')}${unit(h, 'ساعة', h === 1 ? 'hour' : 'hours')}${unit(m, 'دقيقة', m === 1 ? 'min' : 'mins')}</div>
-      <p class="cd-when">${fmtDate(n.date)} — ${t('الساعة ١:٠٠ ظهرًا بتوقيت ملبورن', '1:00 pm Melbourne time')}</p>`;
+      <p class="cd-when">${fmtDate(n.date)} — ${t('الساعة', 'at')} ${fmtClock(n.at)} ${t('بتوقيت ملبورن', 'Melbourne time')}</p>`;
   });
 }
 setInterval(tickCountdowns, 20000);
+
+
+// ---------------- 📺 فيديوهات يوتيوب (من السيرفر: البث الحالي + آخر الفيديوهات)
+let ytCache = null;
+async function ytFeed() {
+  if (ytCache && Date.now() - ytCache.at < 120000) return ytCache.d;
+  try {
+    const d = await hubGet('yt_feed');
+    if (d && d.ok) { ytCache = { at: Date.now(), d }; return d; }
+  } catch (e) {}
+  return { ok: false, live: null, videos: [] };
+}
+const ytThumb = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+const ytEmbed = (id, auto) => `<div class="video"><iframe title="YouTube" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/${id}?rel=0&playsinline=1${auto ? '&autoplay=1' : ''}"></iframe></div>`;
+const ytPoster = (v, label = '') => `<button class="ytp" data-yt="${esc(v.id)}" aria-label="${esc(v.title)}"><img loading="lazy" src="${ytThumb(v.id)}" alt=""><span class="ytp-play" aria-hidden="true"></span>${label ? `<span class="ytp-cap"><small>${label}</small>${esc(v.title)}</span>` : ''}</button>`;
+const videoGrid = list => `<div class="vgrid">${list.map(v => `<div class="vcard">${ytPoster(v)}<p class="vt">${esc(v.title)}</p>${v.date ? `<p class="vd">${fmtDate(new Date(v.date))}</p>` : ''}</div>`).join('')}</div>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-yt]');
+  if (!b) return;
+  e.preventDefault();
+  const stage = document.getElementById('ytStage');
+  if (stage && !stage.contains(b)) {
+    stage.innerHTML = ytEmbed(b.dataset.yt, true);
+    stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else {
+    b.outerHTML = ytEmbed(b.dataset.yt, true);
+  }
+});
 
 // ---------------- live
 pages.live = async (main) => {
   main.innerHTML = pageHero('البث المباشر', 'Watch live', 'اجتماع العبادة مباشرة كل أحد الساعة ١:٠٠ ظهرًا (بتوقيت ملبورن).', 'Our Sunday service streams live every Sunday at 1:00 pm (Melbourne time).') + `
   <section class="sec"><div class="wrap">
     ${countdownBox()}
-    <div class="video"><iframe title="Live" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/live_stream?channel=${YT_CHANNEL}"></iframe></div>
-    <p class="note center" style="margin-top:12px">${t('إذا لم يبدأ البث بعد، شاهد آخر الاجتماعات بالأسفل.', 'If we are not live yet, watch our latest services below.')}</p>
-    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    <div id="ytStage"><div class="video skeleton"></div></div>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">
       <a class="pill pill-navy" href="https://www.youtube.com/channel/${YT_CHANNEL}/live" target="_blank" rel="noopener">YouTube ↗</a>
       <a class="pill pill-line" href="https://www.facebook.com/Salt.Light.arabic.church" target="_blank" rel="noopener">Facebook ↗</a>
     </div>
     <h2 class="display" style="color:var(--navy);margin-top:60px">${t('الاجتماعات والعظات السابقة', 'Past services & sermons')}</h2>
-    <div class="video"><iframe loading="lazy" title="Uploads" allowfullscreen allow="encrypted-media; picture-in-picture" src="https://www.youtube.com/embed/videoseries?list=UU${YT_CHANNEL.slice(2)}"></iframe></div>
+    <div id="ytList">${skel(6)}</div>
   </div></section>`;
+  const f = await ytFeed();
+  const stage = $('#ytStage'), list = $('#ytList');
+  if (!stage) return;
+  const n = nextService();
+  if (f.live) {
+    stage.innerHTML = ytEmbed(f.live, true);
+  } else if (n.live) {
+    stage.innerHTML = `<div class="soon"><span class="cd-dot"></span><h3>${t('البث سيبدأ خلال دقائق', 'We are going live in a few minutes')}</h3>
+      <p>${t('حدّث الصفحة بعد قليل، أو شاهد مباشرة على يوتيوب.', 'Refresh in a moment, or watch directly on YouTube.')}</p></div>`;
+  } else if (f.videos[0]) {
+    stage.innerHTML = ytPoster(f.videos[0], t('آخر خدمة', 'Latest service'));
+  } else {
+    stage.innerHTML = `<div class="soon"><h3>${t('لا يوجد بث الآن', 'We are not live right now')}</h3><p>${t('تابعنا كل أحد الساعة ١ ظهرًا.', 'Join us every Sunday at 1 pm.')}</p></div>`;
+  }
+  if (list) list.innerHTML = f.videos.length ? videoGrid(f.videos.slice(f.live || n.live ? 0 : 1, 13))
+    : `<p class="muted center">${t('شاهد كل الاجتماعات على قناة يوتيوب.', 'Watch all services on our YouTube channel.')} <a href="https://www.youtube.com/channel/${YT_CHANNEL}/streams" target="_blank" rel="noopener">YouTube ↗</a></p>`;
 };
 
 // ---------------- prayer
@@ -655,6 +713,20 @@ document.addEventListener('click', async e => {
 });
 
 // ------------------------------------------------------------------ router
+
+// ---------------- 📊 عدّاد زيارات بسيط (من غير أسماء ولا بيانات شخصية)
+let hitRef = '';
+try { const r = document.referrer ? new URL(document.referrer).hostname : ''; if (r && r !== location.hostname) hitRef = r; } catch (e) {}
+function webHit(page) {
+  try {
+    if (/localhost|127\.0\.0\.1/.test(location.hostname) || navigator.webdriver) return;
+    let v = '';
+    try { v = localStorage.getItem('sl_vid') || ''; if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('sl_vid', v); } } catch (e) { v = 'nostore'; }
+    hubPost({ action: 'web_hit', page: String(page).slice(0, 40), v, lang: en() ? 'en' : 'ar', ref: hitRef, m: matchMedia('(max-width: 760px)').matches ? 1 : 0 }).catch(() => {});
+    hitRef = '';
+  } catch (e) {}
+}
+
 async function route() {
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
   if (location.hash === '#top' || location.hash === '#main') return;
@@ -670,6 +742,12 @@ async function route() {
   tickCountdowns();
   try { await run; } catch (e) { console.error(e); }
   tickCountdowns();
+  const hv = $('#homeVid');
+  if (hv) ytFeed().then(f => {
+    hv.innerHTML = f.videos[0] ? ytPoster(f.videos[0], t('آخر خدمة', 'Latest service'))
+      : `<a class="pill pill-navy" href="https://www.youtube.com/channel/${YT_CHANNEL}/streams" target="_blank" rel="noopener">YouTube ↗</a>`;
+  });
+  webHit(name || 'home');
 }
 window.addEventListener('hashchange', route);
 $('#year').textContent = new Date().getFullYear();
