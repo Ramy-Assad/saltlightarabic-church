@@ -428,7 +428,7 @@ details summary{cursor:pointer;font-weight:800;color:var(--navy);margin:14px 0}
 /* ⏱ عدّاد البث */
 .cd{max-width:600px;margin:0 auto 26px;background:var(--navy);color:#fff;border-radius:22px;padding:18px 20px 16px;text-align:center;box-shadow:0 10px 30px rgba(0,39,77,.18)}
 .cd-t{margin:0 0 10px;font-weight:800;color:var(--gold-light);letter-spacing:.3px}
-.cd-row{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+.cd-row{display:flex;direction:ltr;justify-content:center;gap:14px;flex-wrap:wrap}
 .cd-u{display:flex;flex-direction:column;align-items:center;gap:6px}
 .cd-num{display:flex;gap:4px;perspective:300px}
 .cd-d{display:block;width:76px;height:62px;line-height:62px;letter-spacing:2px;border-radius:10px;background:linear-gradient(#123e70 50%,#0d3462 50%);color:#fff;font-family:'Montserrat',sans-serif;font-weight:700;font-size:2.3rem;text-align:center;position:relative;box-shadow:0 4px 10px rgba(0,0,0,.25),inset 0 0 0 1px rgba(232,196,106,.25)}
