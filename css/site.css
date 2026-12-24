@@ -95,7 +95,13 @@ html[lang=en] .est .city{font-weight:400;letter-spacing:1px}
 html[lang=en] .est .tag{font-weight:400;font-size:1.4rem;letter-spacing:.6px}
 
 /* verse */
-.verse-sec{position:relative;background:var(--navy-deep) url(/img/splash_bg.jpg) center/cover;color:#fff;text-align:center;overflow:hidden}
+.verse-sec{position:relative;background:#06163d url(/img/verse_bg.jpg) center/cover;color:#fff;text-align:center;overflow:hidden;border-top:3px solid var(--gold);border-bottom:3px solid var(--gold)}
+.verse-sec::before,.verse-sec::after{content:"❝";position:absolute;font-family:Georgia,serif;font-size:13rem;line-height:1;color:var(--gold);opacity:.13;pointer-events:none}
+.verse-sec::before{top:10px;inset-inline-start:4%}
+.verse-sec::after{content:"❞";bottom:-40px;inset-inline-end:4%}
+.verse-sec .kicker{display:inline-flex;align-items:center;gap:12px}
+.verse-sec .kicker::before,.verse-sec .kicker::after{content:"";width:46px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+.verse-sec .verse-text{text-shadow:0 2px 18px rgba(0,0,0,.45)}
 .verse-text{font-family:"Amiri","Cairo",serif;font-size:clamp(1.55rem,3.4vw,2.35rem);line-height:1.75;max-width:900px;margin:0 auto 14px}
 html[lang=en] .verse-text{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:clamp(1.35rem,3vw,2rem);line-height:1.55}
 .verse-ref{color:var(--gold);font-weight:800;font-size:1.1rem}
@@ -437,10 +443,14 @@ details summary{cursor:pointer;font-weight:800;color:var(--navy);margin:14px 0}
 @keyframes cdflip{0%{transform:rotateX(-90deg);opacity:.2}60%{opacity:1}100%{transform:rotateX(0)}}
 .cd-l{font-size:.82rem;color:#cfd8e6}
 .cd-when{margin:10px 0 0;font-size:.92rem;color:#cfd8e6}
-.cd-compact{margin:18px auto 6px;max-width:460px;padding:14px 16px 12px}
-.cd-compact .cd-d{width:64px;height:52px;line-height:52px;font-size:1.9rem}
+.cd-compact{margin:14px auto 4px;max-width:340px;padding:10px 12px 9px;border-radius:16px}
+.cd-compact .cd-t{font-size:.85rem;margin-bottom:6px}
+.cd-compact .cd-row{gap:8px}
+.cd-compact .cd-d{width:46px;height:38px;line-height:38px;font-size:1.3rem;letter-spacing:1px;border-radius:7px}
+.cd-compact .cd-l{font-size:.68rem}
+.cd-compact .cd-when,.cd-compact .cd-next{font-size:.74rem;margin-top:6px}
 .cd-next{margin:10px 0 0;font-size:.85rem;color:var(--gold-light)}
-@media (max-width:420px){.cd-d,.cd-compact .cd-d{width:60px;height:50px;line-height:50px;font-size:1.75rem}.cd-row{gap:8px}}
+@media (max-width:420px){.cd-d{width:60px;height:50px;line-height:50px;font-size:1.75rem}.cd-compact .cd-d{width:42px;height:36px;line-height:36px;font-size:1.2rem}.cd-row{gap:8px}}
 .cd-live{display:inline-flex;align-items:center;gap:10px;color:#fff;font-weight:800;font-size:1.15rem}
 .cd:has(.cd-live){background:#C62828}
 .cd-dot{width:12px;height:12px;border-radius:50%;background:#fff;animation:cdp 1.2s infinite}
