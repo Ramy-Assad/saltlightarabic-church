@@ -149,7 +149,7 @@ function applyLang() {
 }
 $('#langBtn').addEventListener('click', () => {
   lang = en() ? 'ar' : 'en'; try { localStorage.setItem('sl_lang', lang); } catch (e) {}
-  applyLang(); route();
+  applyLang(); route(); if (window.occasionsRefresh) window.occasionsRefresh();
 });
 try { lang = localStorage.getItem('sl_lang') === 'en' ? 'en' : 'ar'; } catch (e) { lang = 'ar'; }
 
