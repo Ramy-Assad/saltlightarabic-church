@@ -327,7 +327,7 @@ function ensureBar() {
   let bar = $('#audioBar');
   if (bar) return bar;
   bar = document.createElement('div'); bar.id = 'audioBar'; bar.className = 'audio-bar';
-  bar.innerHTML = `<button id="abPlay" aria-label="play">⏸</button><div class="ab-mid"><b id="abTitle"></b><input type="range" id="abSeek" min="0" max="100" value="0"></div>
+  bar.innerHTML = `<button id="abPlay" aria-label="play">⏸</button><div class="ab-mid"><b id="abTitle"></b><input type="range" id="abSeek" min="0" max="100" value="0"><small class="ab-copy"><span id="abCopy"></span> <a href="https://www.digitalbibleplatform.com/terms-conditions" target="_blank" rel="noopener" id="abTerms"></a></small></div>
     <button id="abSpeed" aria-label="speed">1×</button><button id="abClose" aria-label="close">✕</button>`;
   document.body.appendChild(bar);
   const a = player.audio = new Audio(); a.preload = 'auto';
@@ -360,7 +360,11 @@ async function playChapter(b, c, lang, fromV) {
     const start = fromV > 1 ? ((player.ts.find(x => x[0] === fromV) || [0, 0])[1]) : 0;
     a.onloadedmetadata = () => { if (start) a.currentTime = start; };
     await a.play().catch(() => {});
-    $('#abTitle').textContent = refLabel(b, c, null, lang) + (r.copyright ? '' : '');
+    $('#abTitle').textContent = refLabel(b, c, null, lang);
+    const cp = String(r.copyright || '').trim(), ce = $('#abCopy');
+    ce.textContent = cp ? '© ' + cp.replace(/^©\s*/, '').replace(/\s*\n+\s*/g, ' · ') : t('تسجيل صوتي: Faith Comes By Hearing', 'Audio: Faith Comes By Hearing');
+    ce.title = cp; ce.onclick = () => ce.parentElement.classList.toggle('open');
+    $('#abTerms').textContent = t('شروط الاستخدام', 'Terms of use');
   } catch (e) { $('#abTitle').textContent = t('الصوت غير متاح لهذا الإصحاح', 'Audio not available for this chapter'); }
 }
 

@@ -367,6 +367,11 @@ a.chip{text-decoration:none!important}
 .ab-mid{flex:1;min-width:0}
 .ab-mid b{display:block;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ab-mid input{width:100%;accent-color:var(--gold)}
+.ab-copy{display:flex;gap:6px;font-size:.68rem;opacity:.8;cursor:pointer}
+.ab-copy span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ab-copy a{flex:none}
+.ab-copy.open span{white-space:normal}
+.ab-copy a{color:var(--gold);text-decoration:underline}
 
 /* search */
 .search-form{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
