@@ -33,9 +33,6 @@
       { id: 'eastxmas', from: D(y, 1, 6), to: D(y, 1, 8), fx: 'stars', icon: '⭐',
         ar: 'عيد ميلاد مجيد لكل من يحتفل اليوم', en: 'Merry Christmas to all celebrating today',
         sar: '«المَجْدُ للهِ فِي الأَعَالِي، وَعَلَى الأَرْضِ السَّلاَمُ» (لوقا ٢: ١٤)', sen: '“Glory to God in the highest, and on earth peace” (Luke 2:14)' },
-      { id: 'mother', from: D(y, 3, 20), to: D(y, 3, 22), fx: 'hearts', icon: '💐',
-        ar: 'كل عام وكل أم بخير', en: 'Happy Mother’s Day',
-        sar: '«يَقُومُ أَوْلاَدُهَا وَيُطَوِّبُونَهَا» (أمثال ٣١: ٢٨)', sen: '“Her children arise and call her blessed” (Proverbs 31:28)' },
       { id: 'palm', from: add(E, -8), to: add(E, -7), fx: 'leaves', icon: '🌿',
         ar: 'أحد الشعانين', en: 'Palm Sunday',
         sar: '«أُوصَنَّا! مُبَارَكٌ الآتِي بِاسْمِ الرَّبِّ» (يوحنا ١٢: ١٣)', sen: '“Hosanna! Blessed is he who comes in the name of the Lord” (John 12:13)' },
@@ -51,6 +48,9 @@
       { id: 'father', from: add(nthSunday(y, 9, 1), -1), to: add(nthSunday(y, 9, 1), 1), fx: 'stars', icon: '👔',
         ar: 'كل عام وكل أب بخير', en: 'Happy Father’s Day',
         sar: '«كَمَا يَتَرَأَّفُ الأَبُ عَلَى الْبَنِينَ يَتَرَأَّفُ الرَّبُّ» (مزمور ١٠٣: ١٣)', sen: '“As a father has compassion on his children, so the Lord…” (Psalm 103:13)' },
+      { id: 'mother', from: D(y, 3, 20), to: D(y, 3, 22), fx: 'hearts', icon: '💐',
+        ar: 'كل عام وكل أم بخير', en: 'Happy Mother’s Day',
+        sar: '«يَقُومُ أَوْلاَدُهَا وَيُطَوِّبُونَهَا» (أمثال ٣١: ٢٨)', sen: '“Her children arise and call her blessed” (Proverbs 31:28)' },
     ];
   }
   function current() {
@@ -58,7 +58,7 @@
     const today = mel(), y = today.getUTCFullYear();
     const all = list(y);
     if (force) return all.find(o => o.id === force) || null;
-    return all.find(o => today >= o.from && today <= o.to) || null;
+    return all.find(o => today >= o.from && today <= o.to) || null; // الترتيب = الأولوية (مناسبات الكنيسة الأول)
   }
 
   // ---------- الرسومات المتحركة (خفيفة، وبتقف بعد شوية)
