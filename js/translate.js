@@ -300,20 +300,41 @@
     host.rec = rec;
     rec.lang = host.mode === 'en' ? 'en-AU' : host.dialect;
     rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    // الواعظ مش بيسكت كتير، فمنستناش نهاية الجملة: كل كام كلمة ثابتة بنبعتها على طول
+    host.done = 0; host.changed = Date.now();
     rec.onresult = ev => {
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i], txt = res[0].transcript.trim();
-        if (res.isFinal) { if (txt) enqueue(txt); } else interim += ' ' + txt;
+        if (res.isFinal) {
+          const w = txt.split(/\s+/).filter(Boolean);
+          const rest = w.slice(host.done).join(' ');
+          host.done = 0;
+          if (rest) enqueue(rest);
+        } else interim += ' ' + txt;
       }
-      host.interim = interim.trim();
-      const el = $('#trInterim'); if (el) el.textContent = host.interim;
+      interim = interim.trim();
+      if (interim !== host.interim) host.changed = Date.now();
+      host.interim = interim;
+      const el = $('#trInterim'); if (el) el.textContent = interim.split(/\s+/).slice(host.done).join(' ');
     };
+    clearInterval(host.tick);
+    host.tick = setInterval(() => {
+      if (!host.on || host.rec !== rec) return clearInterval(host.tick);
+      const w = host.interim ? host.interim.split(/\s+/).filter(Boolean) : [];
+      const fresh = w.length - host.done, quiet = Date.now() - host.changed;
+      // ٢٢ كلمة جديدة، أو ١٠ كلمات وسكتة قصيرة → نبعت الكلام الثابت ونسيب آخر كلمتين ممكن يتغيروا
+      if (fresh >= 22 || (fresh >= 10 && quiet > 900) || (fresh >= 3 && quiet > 2500)) {
+        const keep = quiet > 2500 ? 0 : 2;
+        const upto = w.length - keep;
+        if (upto > host.done) { enqueue(w.slice(host.done, upto).join(' ')); host.done = upto; }
+      }
+    }, 400);
     rec.onerror = ev => {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('الميكروفون مقفول — اسمح له من إعدادات المتصفح'); stopUi(); }
       else if (ev.error === 'network') { const s = $('#trState'); if (s) s.textContent = '🟠 النت ضعيف — بيحاول تاني…'; }
     };
-    rec.onend = () => { if (host.on && host.rec === rec) setTimeout(startRec, 250); };
+    rec.onend = () => { host.interim = ''; host.done = 0; if (host.on && host.rec === rec) setTimeout(startRec, 150); };
     try { rec.start(); } catch (e) { setTimeout(startRec, 1000); }
   }
 
