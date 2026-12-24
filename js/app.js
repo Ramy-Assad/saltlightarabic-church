@@ -228,6 +228,7 @@ pages[''] = async (main) => {
       <div class="welcome-langs">مرحبًا &nbsp;|&nbsp; WELCOME</div>
       <h1 class="display">${t('كنيسة ملح ونور العربية', 'Salt &amp; Light Arabic Church')}</h1>
       <p class="sub">${t('عائلة واحدة، كلمة الله، ومحبة حقيقية | ساوث مورانج، ملبورن', 'One family · God’s Word · Real love | South Morang, Melbourne')}</p>
+      <a class="bible-cta" href="#/bible"><span class="bc-ic" aria-hidden="true">📖</span><span class="bc-tx"><b>${t('اقرأ الكتاب المقدس', 'Read the Bible')}</b><small>${t('مقروء ومسموع — ابدأ الآن', 'Read & listen — start now')}</small></span><span class="bc-ar" aria-hidden="true">${t('←', '→')}</span></a>
       <div class="btns">
         <a class="pill pill-white" href="#/visit">${t('اعرف مواعيدنا', 'Find a service')}</a>
         <a class="pill pill-line-w" href="#/live">▶ ${t('شاهد البث', 'Watch online')}</a>
