@@ -618,6 +618,8 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .tr-login input,.tr-ctrl select{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
 .tr-host .err{color:#c62828;margin:0;font-weight:700}
 .tr-host .small{font-size:.82rem}
+.tr-engine{display:block;font-weight:700;font-size:.92rem;margin-bottom:12px}
+.tr-engine select{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fffbea}
 .tr-row{display:grid;grid-template-columns:2fr 1fr;gap:12px}
 .tr-row label{font-weight:700;font-size:.92rem}
 .tr-meter{display:flex;align-items:center;gap:10px;margin:16px 0;flex-wrap:wrap;font-size:.88rem;font-weight:700}

@@ -14,7 +14,7 @@
     } catch (e) {}
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && keepAwake.want) keepAwake(true); });
-  const onRoute = () => { if (!location.hash.startsWith('#/translate')) { document.documentElement.classList.remove('tr-mode'); stopTimers(); keepAwake.want = false; keepAwake(false); hostStop(true); try { speechSynthesis.cancel(); } catch (e) {} } };
+  const onRoute = () => { if (!location.hash.startsWith('#/translate')) { document.documentElement.classList.remove('tr-mode'); stopTimers(); keepAwake.want = false; keepAwake(false); hostStop(true); try { host.worker && host.worker.terminate(); } catch (e) {} host.worker = null; host.wReady = null; try { speechSynthesis.cancel(); } catch (e) {} } };
   window.addEventListener('hashchange', onRoute);
 
   function qrSvg(text, cell = 8) {
@@ -136,6 +136,7 @@
     host.on = false;
     try { host.rec && host.rec.stop(); } catch (e) {}
     host.rec = null;
+    whisperStop();
     cancelAnimationFrame(host.raf);
     try { host.stream && host.stream.getTracks().forEach(tk => tk.stop()); } catch (e) {}
     try { host.ctx && host.ctx.close(); } catch (e) {}
@@ -185,6 +186,13 @@
       ${SR ? '' : `<div class="card warn">⚠️ المتصفح ده مش بيدعم التعرّف على الكلام. افتح الصفحة من
         <br><b dir="ltr">Google Chrome</b><br>على لابتوب أو موبايل أندرويد.</div>`}
       <div class="card tr-ctrl">
+        <label class="tr-engine">محرك التعرّف على الكلام
+          <select id="trEngine">
+            <option value="chrome">Chrome — سريع، بس ساعات بيقطّع</option>
+            <option value="small">Whisper Small — على الجهاز نفسه، ثابت (تحميل حوالي 250 ميجا أول مرة)</option>
+            <option value="turbo">Whisper Turbo — الأدق (تحميل حوالي 900 ميجا أول مرة، محتاج ماك حديث)</option>
+          </select>
+        </label>
         <div class="tr-row">
           <label>مين بيتكلم في الميكروفون؟
             <select id="trMode">
@@ -204,7 +212,7 @@
         </div>
         <div class="tr-meter"><span>مستوى الصوت</span><div><i id="trLevel"></i></div><small id="trMic"></small></div>
         <div class="tr-actions">
-          <button class="pill pill-gold tr-go" id="trGo" ${SR ? '' : 'disabled'}>▶ ابدأ الترجمة</button>
+          <button class="pill pill-gold tr-go" id="trGo">▶ ابدأ الترجمة</button>
           <button class="pill pill-line" id="trQrBtn">📱 اعرض كود QR للزوار</button>
           <button class="pill pill-line" id="trOut">خروج</button>
         </div>
@@ -234,10 +242,12 @@
           <button class="pill pill-navy" id="trQrClose">إغلاق</button>
         </div>
       </div>`;
-    $('#trMode').value = host.mode; $('#trDialect').value = host.dialect;
-    const syncMode = () => { $('#trDialectWrap').hidden = host.mode !== 'ar'; };
+    host.engine = store.get('tr_engine', 'chrome');
+    $('#trMode').value = host.mode; $('#trDialect').value = host.dialect; $('#trEngine').value = host.engine;
+    const syncMode = () => { $('#trDialectWrap').hidden = host.mode !== 'ar' || host.engine !== 'chrome'; };
+    $('#trEngine').onchange = e => { const was = host.on; if (was) stopUi(); host.engine = e.target.value; store.set('tr_engine', host.engine); syncMode(); if (was) toast('دوس «ابدأ الترجمة» تاني'); };
     syncMode();
-    $('#trMode').onchange = e => { host.mode = e.target.value; store.set('tr_mode', host.mode); syncMode(); if (host.on) restartRec(); };
+    $('#trMode').onchange = e => { host.mode = e.target.value; store.set('tr_mode', host.mode); syncMode(); if (host.on && host.engine === 'chrome') restartRec(); };
     $('#trDialect').onchange = e => { host.dialect = e.target.value; store.set('tr_dialect', host.dialect); if (host.on) restartRec(); };
     $('#trOut').onclick = () => { hostStop(); store.set('tr_pin', ''); host.pin = ''; hostLogin(); };
     $('#trQrBtn').onclick = () => { $('#trQr').hidden = false; $('#trQr').requestFullscreen?.().catch(() => {}); };
@@ -290,7 +300,10 @@
     const g = $('#trGo'); g.textContent = '■ إيقاف'; g.classList.add('on');
     $('#trState').textContent = '🔴 شغّال — بيترجم دلوقتي';
     keepAwake.want = true; keepAwake(true);
-    startRec();
+    if (host.engine === 'chrome') {
+      if (!SR) { toast('المتصفح ده مش بيدعم محرك Chrome — اختار Whisper'); stopUi(); return; }
+      startRec();
+    } else startWhisper();
   }
 
   function restartRec() { try { host.rec && host.rec.abort(); } catch (e) {} }
@@ -342,6 +355,127 @@
     rec.onend = () => { host.interim = ''; host.done = 0; if (host.on && host.rec === rec) setTimeout(startRec, 150); };
     host.startedAt = Date.now();
     try { rec.start(); } catch (e) { setTimeout(startRec, 1000); }
+  }
+
+  // ================================================================ Whisper (على الجهاز، مجاني)
+  const TFJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+  const WORKER_SRC = `
+import { pipeline } from '${TFJS}';
+let asr = null;
+self.onmessage = async (e) => {
+  const m = e.data;
+  if (m.type === 'load') {
+    try {
+      asr = await pipeline('automatic-speech-recognition', m.model, { device: m.device, dtype: m.dtype,
+        progress_callback: (p) => { if (p.status === 'progress') self.postMessage({ type: 'progress', file: p.file, loaded: p.loaded, total: p.total }); } });
+      await asr(new Float32Array(16000), { language: 'arabic', task: 'transcribe' });
+      self.postMessage({ type: 'ready' });
+    } catch (err) { self.postMessage({ type: 'error', error: String(err && err.message || err) }); }
+  } else if (m.type === 'run') {
+    const t0 = performance.now();
+    try {
+      const o = await asr(m.audio, { language: m.lang, task: 'transcribe', no_repeat_ngram_size: 4 });
+      self.postMessage({ type: 'text', id: m.id, text: o.text || '', ms: performance.now() - t0, dur: m.audio.length / 16000 });
+    } catch (err) { self.postMessage({ type: 'text', id: m.id, text: '', ms: 0, err: String(err && err.message || err) }); }
+  }
+};`;
+  const WORKLET_SRC = `class Cap extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(4096); this.n = 0; }
+  process(inputs) { const ch = inputs[0] && inputs[0][0]; if (ch) { for (let i = 0; i < ch.length; i++) { this.b[this.n++] = ch[i]; if (this.n === 4096) { this.port.postMessage(this.b.slice(0)); this.n = 0; } } } return true; }
+}
+registerProcessor('cap', Cap);`;
+  // جمل ويسبر بيخترعها لما يكون فيه سكوت أو موسيقى
+  const HALLU = /اشتركوا|الاشتراك في القناة|نانسي|قنقر|شكرا للمشاهدة|شكراً للمشاهدة|شكرا على المشاهدة|^\W*$|subscribe|thank you for watching/i;
+
+  async function whisperLoad() {
+    if (host.wReady && host.wModel === host.engine) return host.wReady;
+    try { host.worker && host.worker.terminate(); } catch (e) {}
+    host.wModel = host.engine;
+    let device = 'wasm', f16 = false;
+    try { const ad = navigator.gpu && await navigator.gpu.requestAdapter(); if (ad) { device = 'webgpu'; f16 = ad.features.has('shader-f16'); } } catch (e) {}
+    const turbo = host.engine === 'turbo';
+    const model = turbo ? 'onnx-community/whisper-large-v3-turbo' : 'onnx-community/whisper-small';
+    const dtype = device === 'webgpu' ? { encoder_model: turbo && f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } : 'q8';
+    const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })), { type: 'module' });
+    host.worker = w; host.wPending = new Map();
+    const files = {};
+    host.wReady = new Promise((res, rej) => {
+      w.onmessage = e => {
+        const m = e.data;
+        if (m.type === 'progress') {
+          files[m.file] = [m.loaded || 0, m.total || 0];
+          const v = Object.values(files), l = v.reduce((a, x) => a + x[0], 0), tt = v.reduce((a, x) => a + x[1], 0);
+          const st = $('#trState'); if (st) st.textContent = `⏳ تحميل نموذج Whisper… ${tt ? Math.round(l / tt * 100) : 0}% (${Math.round(l / 1048576)} ميجا) — أول مرة بس`;
+        } else if (m.type === 'ready') res(device);
+        else if (m.type === 'error') { rej(new Error(m.error)); }
+        else if (m.type === 'text') { const cb = host.wPending.get(m.id); host.wPending.delete(m.id); cb && cb(m); }
+      };
+      w.onerror = e => rej(new Error(e.message || 'worker'));
+    });
+    w.postMessage({ type: 'load', model, device, dtype });
+    host.wReady.catch(() => { host.wReady = null; });
+    return host.wReady;
+  }
+
+  async function startWhisper() {
+    const st = $('#trState');
+    if (st) st.textContent = '⏳ بيجهّز Whisper…';
+    let device;
+    try { device = await whisperLoad(); }
+    catch (e) { toast('Whisper مش راضي يشتغل على الجهاز ده'); if (st) st.textContent = '⚠️ ' + String(e.message || e).slice(0, 160); host.on = false; const g = $('#trGo'); if (g) { g.textContent = '▶ ابدأ الترجمة'; g.classList.remove('on'); } return; }
+    if (!host.on) return;
+    if (!host.stream || !host.ctx) await meter();
+    const ctx = host.ctx;
+    try { await ctx.resume(); } catch (e) {}
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' })));
+    const node = new AudioWorkletNode(ctx, 'cap');
+    const src = ctx.createMediaStreamSource(host.stream);
+    src.connect(node);
+    const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
+    const ratio = ctx.sampleRate / 16000;
+    const W = host.w = { node, src, parts: [], len: 0, silent: 0, voiced: 0, id: 0, busy: 0, lastText: '', lag: 0, device };
+    if (st) st.textContent = `🔴 شغّال (Whisper ${host.engine === 'turbo' ? 'Turbo' : 'Small'} · ${device === 'webgpu' ? 'GPU' : 'CPU'}) — بيسمع…`;
+    node.port.onmessage = e => {
+      if (host.w !== W) return;
+      const x = e.data, n = Math.floor(x.length / ratio), y = new Float32Array(n);
+      let sum = 0;
+      for (let i = 0; i < n; i++) { const p = i * ratio, k = Math.floor(p), f = p - k; const v = x[k] * (1 - f) + (x[k + 1] ?? x[k]) * f; y[i] = v; sum += v * v; }
+      const rms = Math.sqrt(sum / Math.max(1, n)), ms = n / 16;
+      W.parts.push(y); W.len += n;
+      if (rms < 0.012) W.silent += ms; else { W.silent = 0; W.voiced += ms; }
+      const sec = W.len / 16000;
+      if ((sec >= 4 && W.silent >= 450) || sec >= 11) cutChunk(W);
+    };
+  }
+
+  function cutChunk(W) {
+    const parts = W.parts, len = W.len, voiced = W.voiced;
+    W.parts = []; W.len = 0; W.voiced = 0; W.silent = 0;
+    if (voiced < 700) return; // سكوت أو دوشة بس
+    const a = new Float32Array(len); let o = 0; for (const p of parts) { a.set(p, o); o += p.length; }
+    const id = ++W.id, sentAt = Date.now();
+    W.busy++;
+    host.wPending.set(id, m => {
+      W.busy--;
+      if (host.w !== W) return;
+      let txt = String(m.text || '').replace(/\s+/g, ' ').trim();
+      W.lag = Math.round((Date.now() - sentAt) / 100) / 10;
+      const st = $('#trState');
+      if (st && host.on) st.textContent = `🔴 شغّال (Whisper · ${W.device === 'webgpu' ? 'GPU' : 'CPU'}) — اتبعت ${host.sent} جملة · التأخير ${W.lag} ث${W.busy > 2 ? ' · ⚠️ الجهاز متأخر' : ''}`;
+      if (m.err) console.warn('whisper', m.err);
+      if (!txt || HALLU.test(txt) || txt === W.lastText) return;
+      // تكرار نفس الكلمة كتير = هلوسة
+      const ws = txt.split(' '); if (ws.length > 6 && new Set(ws).size < ws.length / 3) return;
+      W.lastText = txt;
+      enqueue(txt);
+    });
+    host.worker.postMessage({ type: 'run', id, audio: a, lang: host.mode === 'en' ? 'english' : 'arabic' }, [a.buffer]);
+  }
+
+  function whisperStop() {
+    const W = host.w; host.w = null;
+    if (!W) return;
+    try { W.src.disconnect(); W.node.disconnect(); W.node.port.onmessage = null; } catch (e) {}
   }
 
   function enqueue(text) {
