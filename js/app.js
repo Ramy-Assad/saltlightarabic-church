@@ -233,6 +233,7 @@ pages[''] = async (main) => {
         <a class="pill pill-white" href="#/visit">${t('اعرف مواعيدنا', 'Find a service')}</a>
         <a class="pill pill-line-w" href="#/live">▶ ${t('شاهد البث', 'Watch online')}</a>
       </div>
+      <a class="tr-chip" href="#/translate" lang="en" dir="ltr">🌐 <b>English speaker?</b> Live translation of the service →</a>
     </div></section>
 
   <section class="sec est"><div class="wrap">
