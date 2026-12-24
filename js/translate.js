@@ -188,6 +188,7 @@
       <div class="card tr-ctrl">
         <label class="tr-engine">محرك التعرّف على الكلام
           <select id="trEngine">
+            <option value="gemini">Gemini — الأدق، بيفهم السياق (تأخير حوالي 15 ثانية) ✓ مستحسن</option>
             <option value="chrome">Chrome — سريع، بس ساعات بيقطّع</option>
             <option value="base">Whisper Base — على الجهاز، أسرع بس أقل دقة (تحميل حوالي 80 ميجا)</option>
             <option value="small">Whisper Small — على الجهاز نفسه، ثابت (تحميل حوالي 250 ميجا أول مرة)</option>
@@ -243,10 +244,10 @@
           <button class="pill pill-navy" id="trQrClose">إغلاق</button>
         </div>
       </div>`;
-    host.engine = store.get('tr_engine', 'chrome');
+    host.engine = store.get('tr_engine2', 'gemini');
     $('#trMode').value = host.mode; $('#trDialect').value = host.dialect; $('#trEngine').value = host.engine;
     const syncMode = () => { $('#trDialectWrap').hidden = host.mode !== 'ar' || host.engine !== 'chrome'; };
-    $('#trEngine').onchange = e => { const was = host.on; if (was) stopUi(); host.engine = e.target.value; store.set('tr_engine', host.engine); syncMode(); if (was) toast('دوس «ابدأ الترجمة» تاني'); };
+    $('#trEngine').onchange = e => { const was = host.on; if (was) stopUi(); host.engine = e.target.value; store.set('tr_engine2', host.engine); syncMode(); if (was) toast('دوس «ابدأ الترجمة» تاني'); };
     syncMode();
     $('#trMode').onchange = e => { host.mode = e.target.value; store.set('tr_mode', host.mode); syncMode(); if (host.on && host.engine === 'chrome') restartRec(); };
     $('#trDialect').onchange = e => { host.dialect = e.target.value; store.set('tr_dialect', host.dialect); if (host.on) restartRec(); };
@@ -304,7 +305,8 @@
     if (host.engine === 'chrome') {
       if (!SR) { toast('المتصفح ده مش بيدعم محرك Chrome — اختار Whisper'); stopUi(); return; }
       startRec();
-    } else startWhisper();
+    } else if (host.engine === 'gemini') startGemini();
+    else startWhisper();
   }
 
   function restartRec() { try { host.rec && host.rec.abort(); } catch (e) {} }
@@ -434,7 +436,7 @@ registerProcessor('cap', Cap);`;
     if (!host.stream || !host.ctx) await meter();
     const ctx = host.ctx;
     try { await ctx.resume(); } catch (e) {}
-    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' })));
+    if (!ctx.__cap) { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }))); ctx.__cap = true; }
     const node = new AudioWorkletNode(ctx, 'cap');
     const src = ctx.createMediaStreamSource(host.stream);
     src.connect(node);
@@ -477,6 +479,94 @@ registerProcessor('cap', Cap);`;
       enqueue(txt);
     });
     host.worker.postMessage({ type: 'run', id, audio: a, lang: host.mode === 'en' ? 'english' : 'arabic' }, [a.buffer]);
+  }
+
+  // ================================================================ Gemini (على السيرفر)
+  function wavB64(samples) {
+    const n = samples.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(samples[i]));
+    const g = peak > 0.001 ? Math.min(8, 0.9 / peak) : 1; // نعلّي الصوت الواطي
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i] * g)) * 32767, true);
+    const bytes = new Uint8Array(buf); let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  async function startGemini() {
+    const st = $('#trState');
+    if (!host.stream || !host.ctx) await meter();
+    if (!host.stream) { toast('مفيش ميكروفون'); stopUi(); return; }
+    const ctx = host.ctx;
+    try { await ctx.resume(); } catch (e) {}
+    if (!ctx.__cap) { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }))); ctx.__cap = true; }
+    if (!host.on) return;
+    const node = new AudioWorkletNode(ctx, 'cap');
+    const src = ctx.createMediaStreamSource(host.stream);
+    src.connect(node);
+    const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
+    const ratio = ctx.sampleRate / 16000;
+    const W = host.w = { node, src, parts: [], len: 0, silent: 0, voiced: 0, q: [], busy: false, lag: 0, errs: 0, gemini: true };
+    if (st) st.textContent = '🔴 شغّال (Gemini) — بيسمع… أول ترجمة بعد حوالي 15 ثانية';
+    node.port.onmessage = e => {
+      if (host.w !== W) return;
+      const x = e.data, n = Math.floor(x.length / ratio), y = new Float32Array(n);
+      let sum = 0;
+      for (let i = 0; i < n; i++) { const p = i * ratio, k = Math.floor(p), f = p - k; const v = x[k] * (1 - f) + (x[k + 1] ?? x[k]) * f; y[i] = v; sum += v * v; }
+      const rms = Math.sqrt(sum / Math.max(1, n)), ms = n / 16;
+      W.parts.push(y); W.len += n;
+      if (rms < 0.01) W.silent += ms; else { W.silent = 0; W.voiced += ms; }
+      const sec = W.len / 16000;
+      // نقطع عند أول سكتة بعد ٩ ثواني، وبحد أقصى ١٦ ثانية
+      if ((sec >= 9 && W.silent >= 350) || sec >= 16) geminiCut(W);
+    };
+  }
+
+  function geminiCut(W) {
+    const parts = W.parts, len = W.len, voiced = W.voiced;
+    W.parts = []; W.len = 0; W.voiced = 0; W.silent = 0;
+    if (voiced < 800) return;
+    const a = new Float32Array(len); let o = 0; for (const p of parts) { a.set(p, o); o += p.length; }
+    W.q.push({ audio: wavB64(a), at: Date.now() });
+    if (W.q.length > 3) W.q.splice(0, W.q.length - 3); // لو اتأخرنا جدًا نسيب الأقدم
+    geminiSend(W);
+  }
+
+  async function geminiSend(W) {
+    if (W.busy) return;
+    W.busy = true;
+    while (W.q.length && host.w === W) {
+      const item = W.q.shift();
+      let r = null;
+      for (let k = 0; k < 2 && !r; k++) {
+        r = await hubPost({ action: 'tr_audio', pin: host.pin, mode: host.mode, audio: item.audio }).catch(() => null);
+        if (!r) await new Promise(res => setTimeout(res, 1000));
+      }
+      if (host.w !== W) break;
+      const st = $('#trState');
+      if (r && r.ok) {
+        W.errs = 0;
+        W.lag = Math.round((Date.now() - item.at) / 1000);
+        if (!r.empty) {
+          host.sent++;
+          const h = $('#trHeard'); if (h && r.ar) { h.insertAdjacentHTML('beforeend', `<p dir="rtl">${esc(r.ar)}</p>`); trim(h); h.scrollTop = h.scrollHeight; }
+          const s2 = $('#trSent'); if (s2) { s2.insertAdjacentHTML('beforeend', `<p>${esc(r.en)}</p>`); trim(s2); s2.scrollTop = s2.scrollHeight; }
+        }
+        if (st) st.textContent = `🔴 شغّال (Gemini) — اتبعت ${host.sent} جزء · كل جزء بيوصل بعد ${W.lag + 10} ثانية تقريبًا${W.q.length > 1 ? ' · ⚠️ النت بطيء' : ''}`;
+      } else {
+        W.errs++;
+        const e = r && r.error;
+        const msg = e === 'nokey' ? '⚠️ مفتاح Gemini مش متسجّل على السيرفر لسه' : e === 'quota' ? '⚠️ خلص الحد المجاني لـ Gemini — جرّب بعد شوية أو فعّل الخطة المدفوعة' : e === 'pin' ? '⚠️ الرقم السري مبقاش شغّال' : '⚠️ مشكلة في الاتصال — بيحاول تاني' + (r && r.detail ? ' (' + String(r.detail).slice(0, 80) + ')' : '');
+        if (st) st.textContent = msg;
+        if (e === 'nokey' || e === 'pin') { toast(msg); stopUi(); break; }
+        if (e === 'quota') await new Promise(res => setTimeout(res, 15000));
+      }
+    }
+    W.busy = false;
   }
 
   function whisperStop() {
