@@ -118,15 +118,11 @@
   function render() {
     const o = current(); const old = document.getElementById('occBar'); if (old) old.remove(); curBar = null;
     if (!o) return;
-    const key = 'occ_closed_' + o.id + '_' + o.from.toISOString().slice(0, 10);
-    try { if (localStorage.getItem(key) && !new URLSearchParams(location.search).get('occasion')) return; } catch (e) {}
     const bar = document.createElement('div'); bar.id = 'occBar'; bar.className = 'occ occ-' + o.id;
     bar.innerHTML = `<div class="wrap occ-in"><span class="occ-ic" aria-hidden="true">${o.icon}</span>
-      <div class="occ-tx"><b>${en() ? o.en : o.ar}</b><span>${en() ? o.sen : o.sar}</span></div>
-      <button type="button" class="occ-x" aria-label="${en() ? 'Close' : 'إغلاق'}">✕</button></div>`;
+      <div class="occ-tx"><b>${en() ? o.en : o.ar}</b><span>${en() ? o.sen : o.sar}</span></div><span class="occ-ic occ-ic2" aria-hidden="true">${o.icon}</span></div>`;
     bar.insertAdjacentHTML('afterbegin', '<span class="occ-lights" aria-hidden="true"><i></i><i></i></span><span class="occ-sweep" aria-hidden="true"></span>');
     curBar = bar; place(bar);
-    bar.querySelector('.occ-x').onclick = () => { try { localStorage.setItem(key, '1'); } catch (e) {} bar.remove(); curBar = null; const c = document.getElementById('occFx'); if (c) c.remove(); };
     return o;
   }
   // مكان الشريط: تحت صورة الكنيسة الكبيرة (أو عنوان الصفحة)، وإلا تحت القائمة
