@@ -1,5 +1,5 @@
 // Simple offline cache for the site shell and Bible chapters
-const C='sl-v30';
+const C='sl-v31';
 const SHELL=['/','/css/site.css?v=3','/js/app.js?v=3','/js/bible.js?v=2','/img/logo-192.png','/img/header_bg.jpg','/data/books.json','/data/verses.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

@@ -591,8 +591,18 @@ pages.live = async (main) => {
   if (f.live) {
     stage.innerHTML = ytEmbed(f.live, true);
   } else if (n.live) {
-    stage.innerHTML = `<div class="soon"><span class="cd-dot"></span><h3>${t('البث سيبدأ خلال دقائق', 'We are going live in a few minutes')}</h3>
-      <p>${t('حدّث الصفحة بعد قليل، أو شاهد مباشرة على يوتيوب.', 'Refresh in a moment, or watch directly on YouTube.')}</p></div>`;
+    // السيرفر ممكن ما يلحقش يعرف رقم البث؛ يوتيوب بيعرض البث الحالي للقناة مباشرة بالرابط ده
+    stage.innerHTML = `<div class="video"><iframe title="YouTube live" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen src="https://www.youtube.com/embed/live_stream?channel=${YT_CHANNEL}&rel=0&playsinline=1&autoplay=1"></iframe></div>
+      <p class="muted center" style="margin-top:10px">${t('لو الفيديو مش ظاهر، البث لسه بيبدأ — أو شاهده مباشرة على يوتيوب أو فيسبوك.', 'If the video does not show yet, the stream is still starting — or watch on YouTube or Facebook.')}</p>`;
+    // نحاول نجيب رقم البث نفسه كل دقيقة، ولما يتلاقى نعرضه
+    const retry = async () => {
+      if (!location.hash.startsWith('#/live') || !document.getElementById('ytStage')) return;
+      ytCache = null;
+      const g = await ytFeed();
+      if (g.live) { const st = document.getElementById('ytStage'); if (st) st.innerHTML = ytEmbed(g.live, true); }
+      else setTimeout(retry, 60000);
+    };
+    setTimeout(retry, 60000);
   } else if (f.videos[0]) {
     stage.innerHTML = ytPoster(f.videos[0], t('آخر خدمة', 'Latest service'));
   } else {
