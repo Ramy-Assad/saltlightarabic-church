@@ -525,13 +525,23 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 @media (max-width:700px){.cal{padding:12px}.cal-grid{gap:3px}.cal-d{min-height:52px;padding:4px;border-radius:8px}.cal-t{display:none}.cal-w{font-size:.7rem}}
 
 /* 🎉 occasions */
-.occ{position:relative;z-index:40;background:linear-gradient(90deg,#0b1f4d,#163a80 50%,#0b1f4d);color:#fff;overflow:hidden;border-bottom:2px solid var(--gold)}
+.occ{position:relative;z-index:5;background:linear-gradient(90deg,#0b1f4d,#163a80 50%,#0b1f4d);background-size:220% 100%!important;color:#fff;overflow:hidden;border-top:2px solid var(--gold);border-bottom:2px solid var(--gold);animation:occPan 12s ease-in-out infinite alternate,occIn .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes occPan{to{background-position:100% 0}}
+@keyframes occIn{from{opacity:0;transform:translateY(-14px)}}
+.occ-sweep{position:absolute;top:0;bottom:0;width:30%;left:-35%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);transform:skewX(-20deg);animation:occSweep 5s ease-in-out 1.2s infinite;pointer-events:none}
+@keyframes occSweep{0%{left:-35%}45%,100%{left:120%}}
+.occ-lights{position:absolute;inset:0 0 auto 0;height:14px;pointer-events:none}
+.occ-lights i{position:absolute;inset:0;background-repeat:repeat-x;background-size:56px 14px}
+.occ-lights i:first-child{background-image:radial-gradient(circle at 14px 7px,#ffd75e 0 3px,rgba(255,215,94,.5) 4px,transparent 7px),radial-gradient(circle at 42px 7px,#ff5a5a 0 3px,rgba(255,90,90,.5) 4px,transparent 7px);animation:occTw 1.6s ease-in-out infinite}
+.occ-lights i:last-child{background-image:radial-gradient(circle at 28px 7px,#7dff9e 0 3px,rgba(125,255,158,.5) 4px,transparent 7px),radial-gradient(circle at 0 7px,#6fc3ff 0 3px,rgba(111,195,255,.5) 4px,transparent 7px);animation:occTw 1.6s ease-in-out .8s infinite;opacity:.25}
+@keyframes occTw{0%,100%{opacity:1}50%{opacity:.2}}
+.occ-goodfriday .occ-lights,.occ-goodfriday .occ-sweep{display:none}
 .occ:before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 20% 50%,rgba(246,215,122,.25),transparent 40%),radial-gradient(circle at 80% 50%,rgba(246,215,122,.18),transparent 40%);pointer-events:none}
 .occ-xmas,.occ-eastxmas{background:linear-gradient(90deg,#0b2a1f,#14523a 30%,#7d1a26 70%,#4d0f18)}
 .occ-goodfriday{background:linear-gradient(90deg,#1b1b24,#33303f 50%,#1b1b24);border-bottom-color:#8a7a9a}
 .occ-easter{background:linear-gradient(90deg,#3c2a6b,#7a4fb0 50%,#3c2a6b)}
 .occ-mother{background:linear-gradient(90deg,#6b1f3c,#b0476e 50%,#6b1f3c)}
-.occ-in{position:relative;display:flex;align-items:center;gap:16px;padding:12px 0;min-height:64px}
+.occ-in{position:relative;display:flex;align-items:center;gap:16px;padding:20px 0 14px;min-height:72px}
 .occ-ic{font-size:2.1rem;line-height:1;animation:occBob 2.6s ease-in-out infinite;filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
 @keyframes occBob{50%{transform:translateY(-4px) rotate(-6deg)}}
 .occ-tx{flex:1;display:flex;flex-direction:column;gap:2px;text-align:center}
@@ -542,4 +552,4 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .occ-x:hover{background:rgba(255,255,255,.25)}
 #occFx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:45;transition:opacity .3s}
 @media (max-width:700px){.occ-tx b{font-size:1.02rem}.occ-tx span{font-size:.78rem}.occ-ic{font-size:1.6rem}.occ-in{gap:10px;padding:10px 0}}
-@media (prefers-reduced-motion:reduce){.occ-ic,.occ-tx b{animation:none}}
+@media (prefers-reduced-motion:reduce){.occ,.occ-ic,.occ-tx b,.occ-sweep,.occ-lights i{animation:none}}
