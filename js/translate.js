@@ -189,6 +189,7 @@
         <label class="tr-engine">محرك التعرّف على الكلام
           <select id="trEngine">
             <option value="chrome">Chrome — سريع، بس ساعات بيقطّع</option>
+            <option value="base">Whisper Base — على الجهاز، أسرع بس أقل دقة (تحميل حوالي 80 ميجا)</option>
             <option value="small">Whisper Small — على الجهاز نفسه، ثابت (تحميل حوالي 250 ميجا أول مرة)</option>
             <option value="turbo">Whisper Turbo — الأدق (تحميل حوالي 900 ميجا أول مرة، محتاج ماك حديث)</option>
           </select>
@@ -360,7 +361,8 @@
   // ================================================================ Whisper (على الجهاز، مجاني)
   const TFJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
   const WORKER_SRC = `
-import { pipeline } from '${TFJS}';
+import { pipeline, env } from '${TFJS}';
+env.allowLocalModels = false;
 let asr = null;
 self.onmessage = async (e) => {
   const m = e.data;
@@ -394,7 +396,7 @@ registerProcessor('cap', Cap);`;
     let device = 'wasm', f16 = false;
     try { const ad = navigator.gpu && await navigator.gpu.requestAdapter(); if (ad) { device = 'webgpu'; f16 = ad.features.has('shader-f16'); } } catch (e) {}
     const turbo = host.engine === 'turbo';
-    const model = turbo ? 'onnx-community/whisper-large-v3-turbo' : 'onnx-community/whisper-small';
+    const model = turbo ? 'onnx-community/whisper-large-v3-turbo' : host.engine === 'base' ? 'onnx-community/whisper-base' : 'onnx-community/whisper-small';
     const dtype = device === 'webgpu' ? { encoder_model: turbo && f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } : 'q8';
     const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })), { type: 'module' });
     host.worker = w; host.wPending = new Map();
@@ -434,7 +436,7 @@ registerProcessor('cap', Cap);`;
     const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
     const ratio = ctx.sampleRate / 16000;
     const W = host.w = { node, src, parts: [], len: 0, silent: 0, voiced: 0, id: 0, busy: 0, lastText: '', lag: 0, device };
-    if (st) st.textContent = `🔴 شغّال (Whisper ${host.engine === 'turbo' ? 'Turbo' : 'Small'} · ${device === 'webgpu' ? 'GPU' : 'CPU'}) — بيسمع…`;
+    if (st) st.textContent = `🔴 شغّال (Whisper · ${device === 'webgpu' ? 'GPU' : 'CPU'}) — بيسمع…${device === 'webgpu' ? '' : ' ⚠️ الجهاز ده مفيهوش كارت شاشة يدعم WebGPU، فممكن يبقى بطيء'}`;
     node.port.onmessage = e => {
       if (host.w !== W) return;
       const x = e.data, n = Math.floor(x.length / ratio), y = new Float32Array(n);
