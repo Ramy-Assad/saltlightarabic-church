@@ -623,7 +623,7 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .tr-meter{display:flex;align-items:center;gap:10px;margin:16px 0;flex-wrap:wrap;font-size:.88rem;font-weight:700}
 .tr-meter>div{flex:1;min-width:140px;height:12px;background:#eef0f4;border-radius:99px;overflow:hidden}
 .tr-meter i{display:block;height:100%;width:0;background:#c9ccd3;transition:width .08s}
-.tr-meter small{width:100%;color:var(--muted,#667);font-weight:500}
+.tr-meter small{width:100%;color:var(--muted,#667);font-weight:500;line-height:1.7}
 .tr-actions{display:flex;gap:10px;flex-wrap:wrap}
 .tr-go{font-size:1.1rem!important;padding:13px 28px!important}
 .tr-go.on{background:#e5484d;color:#fff!important}

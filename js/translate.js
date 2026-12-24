@@ -251,7 +251,12 @@
       if (host.stream) return;
       host.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
       const tr = host.stream.getAudioTracks()[0];
-      const mic = $('#trMic'); if (mic) mic.textContent = tr ? tr.label : '';
+      const mic = $('#trMic');
+      if (mic) {
+        const lb = tr ? tr.label : '';
+        mic.textContent = lb ? 'الميكروفون: ' + lb : '';
+        if (/blackhole|virtual|loopback|soundflower|aggregate/i.test(lb)) mic.innerHTML = `⚠️ الجهاز بيسمع من ميكروفون وهمي: <b dir="ltr">${esc(lb)}</b><br>غيّره من إعدادات الصوت في الجهاز ← الإدخال (Input)، واختار ميكروفون اللابتوب أو كارت الصوت المتوصل بالميكسر، وبعدين اعمل تحديث للصفحة.`;
+      }
       host.ctx = new (window.AudioContext || window.webkitAudioContext)();
       const an = host.ctx.createAnalyser(); an.fftSize = 512;
       host.ctx.createMediaStreamSource(host.stream).connect(an);
