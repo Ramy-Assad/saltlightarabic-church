@@ -339,6 +339,14 @@
       if (!host.on || host.rec !== rec) return clearInterval(host.tick);
       const w = host.interim ? host.interim.split(/\s+/).filter(Boolean) : [];
       const fresh = w.length - host.done, quiet = Date.now() - host.changed;
+      // جلسة Chrome الطويلة بتتقل مع الوقت وتفوّت كلام، فبنجددها كل دقيقة تقريبًا في أول سكتة
+      const age = Date.now() - (host.startedAt || Date.now());
+      if (!host.renewing && ((age > 55000 && quiet > 600) || age > 110000)) {
+        host.renewing = true;
+        if (fresh > 0) { enqueue(w.slice(host.done).join(' ')); host.done = w.length; }
+        try { rec.stop(); } catch (e) {}
+        return;
+      }
       // ٢٢ كلمة جديدة، أو ١٠ كلمات وسكتة قصيرة → نبعت الكلام الثابت ونسيب آخر كلمتين ممكن يتغيروا
       if (fresh >= 22 || (fresh >= 10 && quiet > 900) || (fresh >= 3 && quiet > 2500)) {
         const keep = quiet > 2500 ? 0 : 2;
@@ -350,7 +358,7 @@
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('الميكروفون مقفول — اسمح له من إعدادات المتصفح'); stopUi(); }
       else if (ev.error === 'network') { const s = $('#trState'); if (s) s.textContent = '🟠 النت ضعيف — بيحاول تاني…'; }
     };
-    rec.onend = () => { host.interim = ''; host.done = 0; if (host.on && host.rec === rec) setTimeout(startRec, 150); };
+    rec.onend = () => { host.interim = ''; host.done = 0; host.renewing = false; if (host.on && host.rec === rec) startRec(); };
     host.startedAt = Date.now();
     try { rec.start(); } catch (e) { setTimeout(startRec, 1000); }
   }
