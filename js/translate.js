@@ -339,9 +339,6 @@
       if (!host.on || host.rec !== rec) return clearInterval(host.tick);
       const w = host.interim ? host.interim.split(/\s+/).filter(Boolean) : [];
       const fresh = w.length - host.done, quiet = Date.now() - host.changed;
-      // لو فيه صوت عالي من ٧ ثواني ومفيش ولا كلمة اتسمعت → التعرّف علّق، نعيد تشغيله
-      const now = Date.now();
-      if (host.loudSince && now - host.loudSince > 7000 && now - Math.max(host.lastResult || 0, host.startedAt || 0) > 7000) { host.startedAt = now; restartRec(); return; }
       // ٢٢ كلمة جديدة، أو ١٠ كلمات وسكتة قصيرة → نبعت الكلام الثابت ونسيب آخر كلمتين ممكن يتغيروا
       if (fresh >= 22 || (fresh >= 10 && quiet > 900) || (fresh >= 3 && quiet > 2500)) {
         const keep = quiet > 2500 ? 0 : 2;
