@@ -264,6 +264,7 @@
       const loop = () => {
         an.getByteTimeDomainData(buf);
         let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+        if (m > 14) { host.loudSince = host.loudSince || Date.now(); host.lastLoud = Date.now(); } else if (Date.now() - (host.lastLoud || 0) > 1500) host.loudSince = 0;
         const el = $('#trLevel'); if (!el) return;
         el.style.width = Math.min(100, m / 1.1) + '%';
         el.style.background = m > 100 ? '#e5484d' : m > 12 ? '#30a46c' : '#c9ccd3';
@@ -303,6 +304,7 @@
     // الواعظ مش بيسكت كتير، فمنستناش نهاية الجملة: كل كام كلمة ثابتة بنبعتها على طول
     host.done = 0; host.changed = Date.now();
     rec.onresult = ev => {
+      host.lastResult = Date.now();
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i], txt = res[0].transcript.trim();
@@ -323,6 +325,9 @@
       if (!host.on || host.rec !== rec) return clearInterval(host.tick);
       const w = host.interim ? host.interim.split(/\s+/).filter(Boolean) : [];
       const fresh = w.length - host.done, quiet = Date.now() - host.changed;
+      // لو فيه صوت عالي من ٧ ثواني ومفيش ولا كلمة اتسمعت → التعرّف علّق، نعيد تشغيله
+      const now = Date.now();
+      if (host.loudSince && now - host.loudSince > 7000 && now - Math.max(host.lastResult || 0, host.startedAt || 0) > 7000) { host.startedAt = now; restartRec(); return; }
       // ٢٢ كلمة جديدة، أو ١٠ كلمات وسكتة قصيرة → نبعت الكلام الثابت ونسيب آخر كلمتين ممكن يتغيروا
       if (fresh >= 22 || (fresh >= 10 && quiet > 900) || (fresh >= 3 && quiet > 2500)) {
         const keep = quiet > 2500 ? 0 : 2;
@@ -335,6 +340,7 @@
       else if (ev.error === 'network') { const s = $('#trState'); if (s) s.textContent = '🟠 النت ضعيف — بيحاول تاني…'; }
     };
     rec.onend = () => { host.interim = ''; host.done = 0; if (host.on && host.rec === rec) setTimeout(startRec, 150); };
+    host.startedAt = Date.now();
     try { rec.start(); } catch (e) { setTimeout(startRec, 1000); }
   }
 
