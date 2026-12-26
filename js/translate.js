@@ -131,6 +131,7 @@
   // ================================================================ صفحة الجهاز (الإذاعة)
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const host = { on: false, rec: null, queue: [], sending: false, pin: '', mode: 'ar', dialect: 'ar-EG', sent: 0, stream: null, ctx: null, raf: 0, lastFinalAt: 0, interim: '' };
+  window.__trHost = host; // للتشخيص
   function hostStop(silent) {
     if (!host.on && silent) return;
     host.on = false;
