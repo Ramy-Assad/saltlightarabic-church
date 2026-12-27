@@ -213,6 +213,18 @@
             </select>
           </label>
         </div>
+        <details class="tr-ctx" id="trCtx" open>
+          <summary>📖 تفاصيل العظة <small>— بتخلّي الترجمة أدق</small></summary>
+          <label>الموضوع<input id="trTopic" dir="auto" maxlength="400" placeholder="مثال: النعمة في حياتنا"></label>
+          <label>الشاهد<input id="trPassage" dir="auto" maxlength="400" placeholder="مثال: يوحنا 3"></label>
+          <label>أسماء ممكن تتقال<textarea id="trNames" dir="auto" rows="2" maxlength="400"></textarea></label>
+          <div class="tr-ctx-act">
+            <button class="pill pill-line" id="trCtxSave">💾 حفظ</button>
+            <button class="pill pill-line" id="trCtxDef">↺ رجّع الافتراضي</button>
+            <span class="muted small" id="trCtxMsg"></span>
+          </div>
+          <p class="muted small">بتتملا لوحدها من «عظة اليوم» اللي في التطبيق. لو غيّرتها، التعديل بيتحفظ لحد ما تتنشر عظة جديدة.</p>
+        </details>
         <div class="tr-meter"><span>مستوى الصوت</span><div><i id="trLevel"></i></div><small id="trMic"></small></div>
         <div class="tr-actions">
           <button class="pill pill-gold tr-go" id="trGo">▶ ابدأ الترجمة</button>
@@ -256,7 +268,22 @@
     $('#trQrBtn').onclick = () => { $('#trQr').hidden = false; $('#trQr').requestFullscreen?.().catch(() => {}); };
     $('#trQrClose').onclick = () => { $('#trQr').hidden = true; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
     $('#trGo').onclick = () => (host.on ? stopUi() : start());
+    const ctx = info.ctx || {}, def = ctx.def || {};
+    const fill = c => { $('#trTopic').value = c.topic || ''; $('#trPassage').value = c.passage || ''; $('#trNames').value = c.names || ''; };
+    fill(ctx);
+    const cmsg = t => { $('#trCtxMsg').textContent = t; if (t) setTimeout(() => { if ($('#trCtxMsg')) $('#trCtxMsg').textContent = ''; }, 3000); };
+    $('#trCtxSave').onclick = async () => {
+      cmsg('بيحفظ…');
+      const r = await hubPost({ action: 'tr_ctx', pin: host.pin, ...ctxVals() }).catch(() => null);
+      cmsg(r && r.ok ? '✓ اتحفظ' : 'مفيش اتصال بالسيرفر');
+    };
+    $('#trCtxDef').onclick = () => { fill(def); cmsg('اتملت بالافتراضي — دوس حفظ'); };
     meter();
+  }
+
+  function ctxVals() {
+    const v = id => ($(id) ? $(id).value.trim() : '');
+    return { topic: v('#trTopic'), passage: v('#trPassage'), names: v('#trNames') };
   }
 
   async function meter() {
@@ -296,7 +323,7 @@
   }
 
   async function start() {
-    const r = await hubPost({ action: 'tr_start', pin: host.pin, mode: host.mode }).catch(() => null);
+    const r = await hubPost({ action: 'tr_start', pin: host.pin, mode: host.mode, ...ctxVals() }).catch(() => null);
     if (!r || !r.ok) { toast(r && r.error === 'pin' ? 'الرقم السري مبقاش شغّال' : 'مفيش اتصال بالسيرفر'); return; }
     host.on = true; host.sent = 0; host.queue = [];
     $('#trHeard').innerHTML = ''; $('#trSent').innerHTML = '';

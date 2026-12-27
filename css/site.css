@@ -647,3 +647,11 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .tr-chip{display:inline-block;max-width:100%;margin-top:16px;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);color:#fff!important;text-decoration:none!important;font-size:.88rem;font-family:Inter,system-ui,sans-serif;backdrop-filter:blur(4px);animation:heroUp .9s .6s both}
 .tr-chip:hover{background:rgba(255,255,255,.2)}
 @media(max-width:640px){.tr-chip{font-size:.78rem;margin-top:12px;padding:6px 12px}.tr-head h1{font-size:1.35rem}}
+
+.tr-ctx{border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:4px 0 14px;background:#fbfcff}
+.tr-ctx summary{font-weight:800;cursor:pointer}
+.tr-ctx summary small{font-weight:600;color:var(--muted,#667)}
+.tr-ctx label{display:block;font-weight:700;font-size:.9rem;margin-top:10px}
+.tr-ctx input,.tr-ctx textarea{display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;box-sizing:border-box;resize:vertical}
+.tr-ctx-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.tr-ctx p{margin:8px 0 2px}
