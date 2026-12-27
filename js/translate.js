@@ -196,6 +196,12 @@
             <option value="turbo">Whisper Turbo — الأدق (تحميل حوالي 900 ميجا أول مرة، محتاج ماك حديث)</option>
           </select>
         </label>
+        <label class="tr-engine" id="trSpeedWrap">سرعة الترجمة (Gemini)
+          <select id="trSpeed">
+            <option value="fast">أسرع — الترجمة بتظهر بعد حوالي ٨ ثواني ✓ مستحسن</option>
+            <option value="calm">أهدى — جمل أطول وسياق أكتر (حوالي ١٥ ثانية)</option>
+          </select>
+        </label>
         <div class="tr-row">
           <label>مين بيتكلم في الميكروفون؟
             <select id="trMode">
@@ -259,7 +265,9 @@
       </div>`;
     host.engine = store.get('tr_engine2', 'gemini');
     $('#trMode').value = host.mode; $('#trDialect').value = host.dialect; $('#trEngine').value = host.engine;
-    const syncMode = () => { $('#trDialectWrap').hidden = host.mode !== 'ar' || host.engine !== 'chrome'; };
+    host.speed = store.get('tr_speed', 'fast'); $('#trSpeed').value = host.speed;
+    $('#trSpeed').onchange = e => { host.speed = e.target.value; store.set('tr_speed', host.speed); };
+    const syncMode = () => { $('#trDialectWrap').hidden = host.mode !== 'ar' || host.engine !== 'chrome'; $('#trSpeedWrap').hidden = host.engine !== 'gemini'; };
     $('#trEngine').onchange = e => { const was = host.on; if (was) stopUi(); host.engine = e.target.value; store.set('tr_engine2', host.engine); syncMode(); if (was) toast('دوس «ابدأ الترجمة» تاني'); };
     syncMode();
     $('#trMode').onchange = e => { host.mode = e.target.value; store.set('tr_mode', host.mode); syncMode(); if (host.on && host.engine === 'chrome') restartRec(); };
@@ -539,7 +547,7 @@ registerProcessor('cap', Cap);`;
     const mute = ctx.createGain(); mute.gain.value = 0; node.connect(mute).connect(ctx.destination);
     const ratio = ctx.sampleRate / 16000;
     const W = host.w = { node, src, parts: [], len: 0, silent: 0, voiced: 0, q: [], busy: false, lag: 0, errs: 0, gemini: true };
-    if (st) st.textContent = '🔴 شغّال (Gemini) — بيسمع… أول ترجمة بعد حوالي 15 ثانية';
+    if (st) st.textContent = '🔴 شغّال (Gemini) — بيسمع… أول ترجمة بعد ' + (host.speed === 'calm' ? 'حوالي 15 ثانية' : 'ثواني قليلة');
     node.port.onmessage = e => {
       if (host.w !== W) return;
       const x = e.data, n = Math.floor(x.length / ratio), y = new Float32Array(n);
@@ -549,8 +557,9 @@ registerProcessor('cap', Cap);`;
       W.parts.push(y); W.len += n;
       if (rms < 0.01) W.silent += ms; else { W.silent = 0; W.voiced += ms; }
       const sec = W.len / 16000;
-      // نقطع عند أول سكتة بعد ٩ ثواني، وبحد أقصى ١٦ ثانية
-      if ((sec >= 9 && W.silent >= 350) || sec >= 16) geminiCut(W);
+      // «أسرع»: نقطع عند أول سكتة بعد ٤ ثواني (بحد أقصى ٩) — «أهدى»: بعد ٩ ثواني (بحد أقصى ١٦)
+      const fast = host.speed !== 'calm';
+      if ((sec >= (fast ? 4 : 9) && W.silent >= (fast ? 300 : 350)) || sec >= (fast ? 9 : 16)) geminiCut(W);
     };
   }
 
@@ -560,7 +569,7 @@ registerProcessor('cap', Cap);`;
     if (voiced < 800) return;
     const a = new Float32Array(len); let o = 0; for (const p of parts) { a.set(p, o); o += p.length; }
     W.q.push({ audio: wavB64(a), at: Date.now() });
-    if (W.q.length > 3) W.q.splice(0, W.q.length - 3); // لو اتأخرنا جدًا نسيب الأقدم
+    if (W.q.length > 4) W.q.splice(0, W.q.length - 4); // لو اتأخرنا جدًا نسيب الأقدم
     geminiSend(W);
   }
 
@@ -584,7 +593,7 @@ registerProcessor('cap', Cap);`;
           const h = $('#trHeard'); if (h && r.ar) { h.insertAdjacentHTML('beforeend', `<p dir="rtl">${esc(r.ar)}</p>`); trim(h); h.scrollTop = h.scrollHeight; }
           const s2 = $('#trSent'); if (s2) { s2.insertAdjacentHTML('beforeend', `<p>${esc(r.en)}</p>`); trim(s2); s2.scrollTop = s2.scrollHeight; }
         }
-        if (st) st.textContent = `🔴 شغّال (Gemini) — اتبعت ${host.sent} جزء · كل جزء بيوصل بعد ${W.lag + 10} ثانية تقريبًا${W.q.length > 1 ? ' · ⚠️ النت بطيء' : ''}`;
+        if (st) st.textContent = `🔴 شغّال (Gemini) — اتبعت ${host.sent} جزء · كل جزء بيوصل بعد ${W.lag + (host.speed === 'calm' ? 10 : 5)} ثانية تقريبًا${W.q.length > 1 ? ' · ⚠️ النت بطيء' : ''}`;
       } else {
         W.errs++;
         const e = r && r.error;
