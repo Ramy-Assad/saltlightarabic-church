@@ -142,9 +142,16 @@
     try { host.stream && host.stream.getTracks().forEach(tk => tk.stop()); } catch (e) {}
     try { host.ctx && host.ctx.close(); } catch (e) {}
     host.stream = null; host.ctx = null;
+    clearInterval(host.hb); host.hb = 0;
     if (host.pin) hubPost({ action: 'tr_stop', pin: host.pin }).catch(() => {});
     keepAwake.want = false; keepAwake(false);
   }
+
+  // لو التاب اتقفل وهو شغّال، نقفل الجلسة على طول
+  addEventListener('pagehide', () => {
+    if (!host.on || !host.pin) return;
+    try { navigator.sendBeacon(HUB, new Blob([JSON.stringify({ action: 'tr_stop', pin: host.pin })], { type: 'text/plain' })); } catch (e) {}
+  });
 
   function hostPage(main) {
     document.documentElement.classList.remove('tr-mode');
@@ -331,9 +338,12 @@
   }
 
   async function start() {
-    const r = await hubPost({ action: 'tr_start', pin: host.pin, mode: host.mode, ...ctxVals() }).catch(() => null);
+    const r = await hubPost({ action: 'tr_start', pin: host.pin, mode: host.mode, hb: 1, ...ctxVals() }).catch(() => null);
     if (!r || !r.ok) { toast(r && r.error === 'pin' ? 'الرقم السري مبقاش شغّال' : 'مفيش اتصال بالسيرفر'); return; }
     host.on = true; host.sent = 0; host.queue = [];
+    // نبض كل دقيقة: لو الصفحة اتقفلت أو النت فصل، السيرفر بيقفل الجلسة بعد ٣ دقايق
+    clearInterval(host.hb);
+    host.hb = setInterval(() => { if (host.on) hubPost({ action: 'tr_ping', pin: host.pin }).catch(() => {}); }, 60000);
     $('#trHeard').innerHTML = ''; $('#trSent').innerHTML = '';
     const g = $('#trGo'); g.textContent = '■ إيقاف'; g.classList.add('on');
     $('#trState').textContent = '🔴 شغّال — بيترجم دلوقتي';
