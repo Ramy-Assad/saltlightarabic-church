@@ -136,9 +136,10 @@ pages.bible = async (main, args) => {
       <select id="parSel" aria-label="Parallel"><option value="">${t('بدون ترجمة موازية', 'No parallel')}</option>${Object.keys(TR).filter(k => k !== tr).map(k => `<option value="${k}" ${k === par ? 'selected' : ''}>⇄ ${t(TR[k].ar, TR[k].en)}</option>`).join('')}</select>
       <span class="seg"><button data-sz="-1" aria-label="smaller">A−</button><button data-sz="1" aria-label="bigger">A+</button></span>
       <button class="pill pill-gold listen-btn" id="listenBtn" hidden>🎧 ${t('استمع', 'Listen')}</button>
+      ${canWords(tr) && !par ? `<button class="pill ${p.ws ? 'pill-navy' : 'pill-line'} ws-btn" id="wsBtn" aria-pressed="${p.ws ? 'true' : 'false'}">🔤 ${t('أصل الكلمات', 'Original words')}</button>` : ''}
     </div>
     <h1 class="display center" style="color:var(--navy);margin-top:22px">${esc(bname(b, isRtl(tr) ? 'ar' : 'en'))} ${isRtl(tr) ? ar(c) : c}</h1>
-    <p class="note center" id="tapHint">${t('اضغط على أي آية للتلوين والملاحظات والمشاركة والتفسير', 'Tap any verse to highlight, note, share or see commentary')}</p>
+    <p class="note center" id="tapHint">${canWords(tr) && !par && p.ws ? t('🔤 اضغط على أي كلمة لمعرفة أصلها العبري أو اليوناني ومعناها — واضغط على رقم الآية للتلوين والمشاركة', '🔤 Tap any word to see its Hebrew or Greek original — tap the verse number for verse actions') : t('اضغط على أي آية للتلوين والملاحظات والمشاركة والتفسير', 'Tap any verse to highlight, note, share or see commentary')}</p>
     <div id="chap" class="${par ? 'chapter-par' : 'chapter ' + (isRtl(tr) ? 'ar' : 'en')}"><div class="skeleton"></div></div>
     <div class="ch-nav"><a class="pill pill-line" id="prevCh" href="#">${t('→ السابق', '← Previous')}</a><a class="pill pill-navy" id="nextCh" href="#">${t('التالي ←', 'Next →')}</a></div>
     <p class="note center" style="margin-top:22px">${esc(TR[tr].full)}${par ? ' · ' + esc(TR[par].full) : ''}</p>
@@ -149,6 +150,7 @@ pages.bible = async (main, args) => {
   $('#chSel').onchange = e => go(b, +e.target.value);
   $('#trSel').onchange = e => { setPrefs({ tr: e.target.value }); S.route(); };
   $('#parSel').onchange = e => { setPrefs({ par: e.target.value }); S.route(); };
+  if ($('#wsBtn')) $('#wsBtn').onclick = () => { setPrefs({ ws: !prefs().ws }); if (prefs().ws) toast(t('اضغط على أي كلمة لمعرفة أصلها', 'Tap any word to see its original')); S.route(); };
   const chapEl = $('#chap');
   const applySize = () => chapEl.style.setProperty('--fs', `${prefs().size * 0.12}rem`);
   applySize();
@@ -164,7 +166,10 @@ pages.bible = async (main, args) => {
   } catch (e) { chapEl.innerHTML = `<p class="empty">${t('تعذّر التحميل', 'Could not load')}</p>`; return; }
   const vnum = (i, rtl) => (rtl ? ar(i) : i);
   const marks = k => `${isBm(k) ? '<span class="vm" title="bookmark">🔖</span>' : ''}${noteOf(k) ? '<span class="vm" title="note">📝</span>' : ''}`;
-  const span = (txt, i, rtl) => { const k = key(b, c, i); const h = hlOf(k); return `<span class="v" data-v="${i}" id="v${i}" ${h != null ? `style="--hl:${HL[h]}"` : ''}><sup>${vnum(i, rtl)}</sup>${esc(txt)}${marks(k)} </span>`; };
+  const wsMode = canWords(tr) && !par && p.ws;
+  let wtags = null;
+  if (wsMode) { try { wtags = await wChap(b, c); } catch (e) { wtags = null; } }
+  const span = (txt, i, rtl) => { const k = key(b, c, i); const h = hlOf(k); const tg = wtags && wtags[i - 1]; return `<span class="v" data-v="${i}" id="v${i}" ${h != null ? `style="--hl:${HL[h]}"` : ''}><sup>${vnum(i, rtl)}</sup>${tg ? wordSpans(txt, tr === 'tk' && tg.k ? tg.k : tg.a) : esc(txt)}${marks(k)} </span>`; };
   if (par) {
     const n = Math.max(verses.length, pverses.length);
     chapEl.innerHTML = range(1, n).map(i => `<div class="prow"><div class="pc ${isRtl(tr) ? 'ar' : 'en'}" dir="${isRtl(tr) ? 'rtl' : 'ltr'}">${verses[i - 1] != null ? span(verses[i - 1], i, isRtl(tr)) : ''}</div>
@@ -173,7 +178,8 @@ pages.bible = async (main, args) => {
     chapEl.dir = isRtl(tr) ? 'rtl' : 'ltr';
     chapEl.innerHTML = verses.map((x, i) => span(x, i + 1, isRtl(tr))).join('');
   }
-  chapEl.onclick = e => { const s = e.target.closest('.v'); if (s) verseSheet(b, c, +s.dataset.v, tr); };
+  if (wtags) chapEl.classList.add('wsmode');
+  chapEl.onclick = e => { const s = e.target.closest('.v'); if (!s) return; const w = wtags && e.target.closest('.ww'); if (w) openWord(b, c, +s.dataset.v, tr, +w.dataset.wi); else verseSheet(b, c, +s.dataset.v, tr); };
   if (v) { const el = $('#v' + v); if (el) { el.classList.add('flash'); setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150); } }
   if (player.on && player.b === b && player.c === c) markPlaying();
   audioEnabled().then(ok => {
@@ -192,7 +198,8 @@ async function verseSheet(b, c, v, tr) {
   const h = hlOf(k), bm = isBm(k), note = noteOf(k);
   const el = sheet(`
     <div class="vs-ref">${esc(ref)}</div>
-    <div class="vs-text ${isRtl(tr) ? 'ar' : 'en'}" dir="${isRtl(tr) ? 'rtl' : 'ltr'}">${esc(text)}</div>
+    <div class="vs-text ${isRtl(tr) ? 'ar' : 'en'}" dir="${isRtl(tr) ? 'rtl' : 'ltr'}" id="vsText">${esc(text)}</div>
+    ${canWords(tr) ? `<p class="note vs-whint">🔤 ${t('اضغط على أي كلمة في الآية لمعرفة أصلها', 'Tap a word to see its original')}</p>` : ''}
     ${note ? `<div class="vs-note">📝 ${esc(note)}</div>` : ''}
     <div class="hl-row">${HL.map((col, i) => `<button class="hl-dot ${h === i ? 'on' : ''}" style="background:${col}" data-hl="${i}" aria-label="color ${i + 1}">${h === i ? '✓' : ''}</button>`).join('')}
       <button class="hl-dot clear" data-hl="-1" aria-label="clear">⌫</button></div>
@@ -202,13 +209,22 @@ async function verseSheet(b, c, v, tr) {
       <button data-a="share">📤<span>${t('مشاركة', 'Share')}</span></button>
       <button data-a="bm">${bm ? '🔖' : '📑'}<span>${bm ? t('إزالة العلامة', 'Remove mark') : t('علامة', 'Bookmark')}</span></button>
       <button data-a="note">📝<span>${t('ملاحظة', 'Note')}</span></button>
+      <button data-a="orig">🔤<span>${t('الكلمات الأصلية', 'Original words')}</span></button>
       <button data-a="tr">🌐<span>${t('الترجمات', 'Translations')}</span></button>
       <button data-a="comm">💡<span>${t('التفسير', 'Commentary')}</span></button>
       <button data-a="meta">🧭<span>${t('أشخاص وأماكن', 'People & places')}</span></button>
       <button data-a="img">🖼<span>${t('صورة الآية', 'Verse image')}</span></button>
       <a data-a="niv" href="https://www.bible.com/bible/111/${USFM[b - 1]}.${c}.${v}.NIV" target="_blank" rel="noopener">↗<span>NIV</span></a>
     </div>`);
+  if (canWords(tr)) {
+    Promise.all([verseTags(b, c, v, tr), bookData(tr, b)]).then(([tg, d]) => {
+      const raw = ((d[c - 1] || [])[v - 1] || ''); const x = el.querySelector('#vsText');
+      if (tg && x) { x.innerHTML = wordSpans(raw, tg.a); x.classList.add('wsmode'); }
+    }).catch(() => {});
+  }
   el.addEventListener('click', async e => {
+    const ww = e.target.closest('#vsText .ww');
+    if (ww) { openWord(b, c, v, tr, +ww.dataset.wi); return; }
     const d = e.target.closest('[data-hl]');
     if (d) {
       const all = store.get('sl_hl', {}); const i = +d.dataset.hl;
@@ -222,6 +238,7 @@ async function verseSheet(b, c, v, tr) {
       case 'share': share(body); break;
       case 'bm': { let l = store.get('sl_bm', []); l = l.includes(k) ? l.filter(x => x !== k) : [k, ...l]; store.set('sl_bm', l); toast(l.includes(k) ? t('تم حفظ العلامة', 'Bookmark saved') : t('تمت إزالة العلامة', 'Bookmark removed')); closeSheet(); refreshVerse(b, c, v); break; }
       case 'note': noteSheet(b, c, v, ref); break;
+      case 'orig': interlinearSheet(b, c, v, tr); break;
       case 'tr': compareSheet(b, c, v); break;
       case 'comm': commentarySheet(b, c, v); break;
       case 'meta': metaSheet(b, c, v); break;
@@ -688,6 +705,162 @@ async function explorePerson(main, id) {
     ${(p.v || []).length > 60 ? `<p class="note">${t('أول ٦٠ آية', 'First 60 verses')}</p>` : ''}
   </div></section>`;
   verseList($('#pvl'), (p.v || []).slice(0, 60));
+}
+
+
+// ================================================================== WORD STUDY (original Hebrew / Greek)
+// Data: STEPBible-Data (Tyndale House Cambridge, CC BY 4.0) + Arabic SVD tagged with Strong's
+// (STEPBible.org & Arabic Bible Outreach Ministry, CC BY-SA 4.0) — built into /data/orig/.
+const W = { v: {}, lex: {}, conc: {}, morph: null };
+const wget = (bag, k, url) => (bag[k] ||= fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete bag[k]; throw e; }));
+const wChap = (b, c) => wget(W.v, b + '.' + c, `/data/orig/v/${b}/${c}.json`);
+const sNum = s => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+const sBase = s => { const m = String(s).match(/^([HG])0*(\d+)/); return m ? m[1] + m[2] : ''; };
+const sBucket = s => s[0] + Math.floor(sNum(s) / 100);
+const wLex = s => wget(W.lex, sBucket(s), `/data/orig/lex/${sBucket(s)}.json`);
+const wConc = s => wget(W.conc, sBucket(s), `/data/orig/conc/${sBucket(s)}.json`);
+const wMorph = () => (W.morph ||= fetch('/data/orig/morph.json').then(r => r.json()).catch(() => ({})));
+const sLabel = s => `${s[0]}${sNum(s)}`;
+const isHeb = s => String(s)[0] === 'H';
+// little words (articles, prefixes) we skip when a word carries several Strong's numbers
+const MINOR = new Set(['G3588', 'H853', 'H9001', 'H9002', 'H9003', 'H9004', 'H9005', 'H9006', 'H9007', 'H9008', 'H9009', 'H9010', 'H9011', 'H9012', 'H9013', 'H9014', 'H9015', 'H9016', 'H9017', 'H9018', 'H9019', 'H9020', 'H9021', 'H9022', 'H9023', 'H9024', 'H9025', 'H9026', 'H9027', 'H9028', 'H9029', 'H9030', 'H9031', 'H9032', 'H9033', 'H9034', 'H9035', 'H9036', 'H9037', 'H9038']);
+const mainOf = list => list.find(s => !MINOR.has(s)) || list[0] || '';
+const wordsOn = () => !!prefs().ws;
+const canWords = tr => tr === 'ar' || tr === 'tk';
+async function morphAr(code) {
+  if (!code) return '';
+  const M = await wMorph();
+  const parts = String(code).split(' + ')[0].split('/');
+  const L = /^[HA]/.test(code) ? code[0] : '';
+  return parts.map((p, i) => M[i && L && !/^[HA]/.test(p) ? L + p : p] || '').filter(Boolean).join(' + ');
+}
+function speakOrig(text, heb) {
+  try {
+    if (!('speechSynthesis' in window)) return toast(t('النطق غير متاح في المتصفح ده', 'Speech not available'));
+    const u = new SpeechSynthesisUtterance(String(text).replace(/[\u0591-\u05AF\u05BD\u05C0\u05C3-\u05C6]/g, '').replace(/[.,;·᾽’]/g, ''));
+    u.lang = heb ? 'he-IL' : 'el-GR'; u.rate = 0.75;
+    const v = speechSynthesis.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith(heb ? 'he' : 'el'));
+    if (v) u.voice = v; else toast(t('لو مفيش صوت، نزّل صوت ' + (heb ? 'عبري' : 'يوناني') + ' من إعدادات الجهاز', 'Install a ' + (heb ? 'Hebrew' : 'Greek') + ' voice in your device settings if you hear nothing'));
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+// wrap each Arabic word of a verse in a tappable span (used by the reader in word mode and by the verse sheet)
+function wordSpans(text, tags) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  return words.map((w, i) => `<span class="ww${tags && tags[i] ? '' : ' nw'}" data-wi="${i}">${esc(w)}</span>`).join(' ');
+}
+async function verseTags(b, c, v, tr) {
+  const d = await wChap(b, c); const e = d[v - 1];
+  if (!e) return null;
+  return { o: e.o, a: (tr === 'tk' && e.k) ? e.k : e.a };
+}
+
+// tap on an Arabic word → its original word
+async function openWord(b, c, v, tr, wi) {
+  let tags; try { tags = await verseTags(b, c, v, tr); } catch (e) { return toast(t('تعذّر التحميل', 'Could not load')); }
+  const list = ((tags && tags.a[wi]) || '').split(' ').filter(Boolean);
+  if (!list.length) return toast(t('الكلمة دي مش مربوطة بكلمة أصلية (غالبًا حرف أو كلمة مضافة للتوضيح)', 'This word is not linked to an original word'));
+  wordSheet(b, c, v, tr, mainOf(list), list, wi);
+}
+
+// the original words of a verse, in order (interlinear)
+async function interlinearSheet(b, c, v, tr) {
+  const el = sheet(`<h3 class="vs-ref">🔤 ${t('الكلمات الأصلية', 'Original words')} — ${esc(refLabel(b, c, v, 'ar'))}</h3><div id="ilin" class="ilin"><div class="skeleton"></div></div>`, 'wide');
+  let tags, text;
+  try { [tags, text] = await Promise.all([verseTags(b, c, v, 'ar'), verseText('ar', b, c, v)]); } catch (e) { el.querySelector('#ilin').innerHTML = `<p class="empty">${t('تعذّر التحميل', 'Could not load')}</p>`; return; }
+  if (!tags || !tags.o.length) { el.querySelector('#ilin').innerHTML = `<p class="empty">${t('لا توجد بيانات لهذه الآية', 'No data for this verse')}</p>`; return; }
+  const words = text.split(/\s+/).filter(Boolean);
+  const arFor = s => words.filter((w, i) => (tags.a[i] || '').split(' ').includes(s)).join(' ');
+  const heb = isHeb(tags.o[0][3]);
+  el.querySelector('#ilin').outerHTML = `
+    <p class="note">${heb ? t('العهد القديم مكتوب بالعبري (وأجزاء قليلة بالآرامي) — بيتقرا من اليمين للشمال.', 'Old Testament: Hebrew (some Aramaic), read right to left.') : t('العهد الجديد مكتوب باليوناني — بيتقرا من الشمال لليمين.', 'New Testament: Greek, read left to right.')} ${t('اضغط على أي كلمة لمعناها الكامل.', 'Tap any word for its full meaning.')}</p>
+    <div class="ilin" dir="${heb ? 'rtl' : 'ltr'}">${tags.o.map((r, i) => {
+      const s = sBase(r[3]); const a = MINOR.has(s) ? '' : arFor(s);
+      return `<button class="ilw" data-s="${esc(s)}" data-i="${i}"><span class="ilo ${heb ? 'heb' : 'grk'}" lang="${heb ? 'he' : 'el'}">${esc(r[0])}</span><span class="ilt" dir="ltr">${esc(r[1])}</span><span class="ilg" dir="ltr">${esc(r[2])}</span>${a ? `<span class="ila" dir="rtl">${esc(a)}</span>` : ''}<span class="ils" dir="ltr">${sLabel(s)}</span></button>`;
+    }).join('')}</div>
+    <p class="note wcred">${t('البيانات من', 'Data:')} <a href="https://www.stepbible.org" target="_blank" rel="noopener">STEPBible.org</a> (Tyndale House, CC BY 4.0) · ${t('ربط فاندايك بأرقام سترونج: Arabic Bible Outreach Ministry و STEPBible (CC BY-SA 4.0)', 'Arabic SVD Strong’s tagging: Arabic Bible Outreach Ministry & STEPBible (CC BY-SA 4.0)')}</p>`;
+  el.addEventListener('click', e => { const x = e.target.closest('.ilw'); if (x) wordSheet(b, c, v, tr, x.dataset.s, [x.dataset.s], -1, +x.dataset.i); });
+}
+
+// the word page: original form here, pronunciation, Strong's, BDB/Abbott-Smith, Arabic, how Van Dyck translates it, where else it appears
+async function wordSheet(b, c, v, tr, s, list, wi, oi) {
+  const el = sheet(`<div id="wsx"><div class="skeleton"></div></div>`, 'wide wsheet');
+  const box = el.querySelector('#wsx');
+  let tags, lexB, concB, text;
+  try { [tags, lexB, concB, text] = await Promise.all([verseTags(b, c, v, tr), wLex(s), wConc(s).catch(() => ({})), verseText(tr, b, c, v)]); }
+  catch (e) { box.innerHTML = `<p class="empty">${t('تعذّر التحميل — تأكد من الإنترنت', 'Could not load — check your connection')}</p>`; return; }
+  const row = oi != null ? tags.o[oi] : tags.o.find(r => (r[5] || [sBase(r[3])]).includes(s));
+  const es = (row && sBase(row[3]) === s && lexB[row[3]]) ? row[3] : ((lexB._b || {})[s] || [])[0];
+  const L = lexB[es] || null;
+  const C = concB[s] || null;
+  const heb = isHeb(s);
+  const lang = row && /^A/.test(row[4] || '') ? t('آرامي', 'Aramaic') : heb ? t('عبري', 'Hebrew') : t('يوناني', 'Greek');
+  const morph = row ? await morphAr(row[4]) : '';
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const tapped = wi >= 0 ? words[wi] : '';
+  const arHere = words.filter((w, i) => ((tags.a[i] || '').split(' ')).includes(s)).join(' ');
+  const tabs = list.length > 1 ? `<div class="wtabs">${list.map(x => `<button class="chip ${x === s ? 'on' : ''}" data-tab="${x}">${sLabel(x)}</button>`).join('')}</div>` : '';
+  box.innerHTML = `
+    ${tapped ? `<div class="wtap">«${esc(tapped)}» — ${esc(refLabel(b, c, v, 'ar'))}</div>` : `<div class="wtap">${esc(refLabel(b, c, v, 'ar'))}</div>`}
+    ${tabs}
+    <div class="whead">
+      <div class="wlem ${heb ? 'heb' : 'grk'}" lang="${heb ? 'he' : 'el'}" dir="${heb ? 'rtl' : 'ltr'}">${esc(L ? L[0] : row ? row[0] : '')}</div>
+      <div class="wmeta"><span dir="ltr" class="wtr">${esc(L ? L[1] : row ? row[1] : '')}</span>
+        <button class="pill pill-line wsay" data-say="${esc(L ? L[0] : row ? row[0] : '')}">🔊 ${t('النطق', 'Pronounce')}</button></div>
+      <div class="wbadges"><span class="wb">${lang}</span><span class="wb" dir="ltr">Strong's ${sLabel(s)}</span>${C ? `<span class="wb">${t(`وردت ${num(C[0])} مرة`, `${C[0]} verses`)}</span>` : ''}</div>
+    </div>
+    ${row ? `<div class="wcard"><h4>${t('في هذه الآية', 'In this verse')}</h4>
+      <p><b class="${heb ? 'heb' : 'grk'}" lang="${heb ? 'he' : 'el'}" dir="${heb ? 'rtl' : 'ltr'}">${esc(row[0])}</b> <span dir="ltr" class="muted">(${esc(row[1])})</span> — <span dir="ltr">${esc(row[2])}</span></p>
+      ${arHere ? `<p>${t('في فاندايك:', 'In Van Dyck:')} <b>${esc(arHere)}</b></p>` : ''}
+      ${morph ? `<p class="wmorph">📐 ${esc(morph)}</p>` : ''}</div>` : ''}
+    <div class="wcard"><h4>${t('المعنى', 'Meaning')}</h4>
+      ${L ? `<p class="wgl" dir="ltr">${esc(L[3])}</p>` : ''}
+      <div class="war" id="wAr"><span class="muted">${t('جارٍ ترجمة المعنى للعربي…', 'Translating to Arabic…')}</span></div>
+      ${L && L[4] ? `<details class="wdef"><summary>${heb ? t('التعريف الكامل من قاموس BDB (بالإنجليزي)', 'Full BDB entry') : t('التعريف الكامل من قاموس Abbott-Smith (بالإنجليزي)', 'Full Abbott-Smith entry')}</summary><div dir="ltr">${L[4]}</div></details>` : ''}
+      <button class="pill pill-gold wai" id="wAi">✨ ${t('اشرحلي الكلمة دي في الآية دي', 'Explain this word in this verse')}</button>
+      <div id="wAiOut"></div>
+    </div>
+    ${C && C[1].length ? `<div class="wcard"><h4>${t('ترجمتها فاندايك إلى', 'Van Dyck renders it as')}</h4><div class="chip-row">${C[1].map(([w, n]) => `<span class="chip">${esc(w)} <small>${num(n)}</small></span>`).join('')}</div></div>` : ''}
+    ${C ? `<div class="wcard"><h4>${t(`أماكن تانية ظهرت فيها (${num(C[0])})`, `Other places (${C[0]})`)}</h4><div class="vlist" id="wOcc"></div>
+      ${C[2].length > 25 ? `<button class="pill pill-line" id="wMore">${t('عرض المزيد', 'Show more')}</button>` : ''}
+      ${C[0] > C[2].length ? `<p class="note">${t(`معروض أول ${num(C[2].length)}`, `First ${C[2].length} shown`)}</p>` : ''}</div>` : ''}
+    <p class="note wcred">${t('البيانات من', 'Data:')} <a href="https://www.stepbible.org" target="_blank" rel="noopener">STEPBible.org</a> (Tyndale House, CC BY 4.0) · ${t('ربط فاندايك بأرقام سترونج: Arabic Bible Outreach Ministry و STEPBible (CC BY-SA 4.0)', 'Arabic SVD tagging: Arabic Bible Outreach Ministry & STEPBible (CC BY-SA 4.0)')} · ${t('الترجمة العربية للمعاني والشرح آليّة وقد تحتوي على أخطاء.', 'Arabic meanings and explanations are machine-generated.')}</p>`;
+  el.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => wordSheet(b, c, v, tr, x.dataset.tab, list, wi));
+  el.querySelector('.wsay').onclick = e => speakOrig(e.currentTarget.dataset.say, heb);
+  // occurrences
+  if (C) {
+    let shown = 0;
+    const occ = el.querySelector('#wOcc');
+    const more = async () => {
+      const refs = C[2].slice(shown, shown + 25); shown += refs.length;
+      const html = await Promise.all(refs.map(async r => {
+        const [B, Cc, V] = r.split('.').map(Number);
+        let tx = ''; try { tx = await verseText('ar', B, Cc, V); } catch (e) {}
+        let hl = esc(tx);
+        try { const tg = await verseTags(B, Cc, V, 'ar'); const ws = tx.split(/\s+/).filter(Boolean); hl = ws.map((w, i) => ((tg.a[i] || '').split(' ').includes(s) ? `<mark>${esc(w)}</mark>` : esc(w))).join(' '); } catch (e) {}
+        return `<a class="vli" href="#/bible/${B}/${Cc}/${V}"><b>${esc(refLabel(B, Cc, V, 'ar'))}</b><span>${hl}</span></a>`;
+      }));
+      occ.insertAdjacentHTML('beforeend', html.join(''));
+      const m = el.querySelector('#wMore'); if (m && shown >= C[2].length) m.remove();
+    };
+    more();
+    const m = el.querySelector('#wMore'); if (m) m.onclick = more;
+    occ.addEventListener('click', e => { if (e.target.closest('a')) closeSheet(); });
+  }
+  // Arabic meaning (server translates once and keeps it)
+  hubGet(`lex_ar&s=${encodeURIComponent(es || s)}`).then(r => {
+    const x = el.querySelector('#wAr'); if (!x) return;
+    if (r && r.ok && (r.gloss || r.def)) x.innerHTML = `${r.gloss ? `<p class="wglar"><b>${esc(r.gloss)}</b></p>` : ''}${r.def ? `<div class="wdefar">${r.def}</div>` : ''}`;
+    else x.innerHTML = `<span class="muted">${t('الترجمة العربية مش متاحة دلوقتي', 'Arabic not available right now')}</span>`;
+  }).catch(() => { const x = el.querySelector('#wAr'); if (x) x.innerHTML = `<span class="muted">${t('الترجمة العربية مش متاحة دلوقتي', 'Arabic not available right now')}</span>`; });
+  el.querySelector('#wAi').onclick = async e => {
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = t('بيفكر…', 'Thinking…');
+    const out = el.querySelector('#wAiOut');
+    const r = await hubGet(`lex_ai&s=${encodeURIComponent(es || s)}&ref=${b}.${c}.${v}&w=${encodeURIComponent(row ? row[0] : '')}&ar=${encodeURIComponent(arHere || tapped || '')}`).catch(() => null);
+    btn.remove();
+    out.innerHTML = r && r.ok && r.text ? `<div class="waitext">${esc(r.text).replace(/\n/g, '<br>')}</div><p class="note">✨ ${t('شرح بالذكاء الاصطناعي من معنى القاموس — راجعه مع خادمك أو قسّيسك.', 'AI explanation based on the lexicon — check with your pastor.')}</p>`
+      : `<p class="muted">${r && r.error === 'quota' ? t('الخدمة مشغولة دلوقتي، جرّب بعد شوية', 'Busy — try again later') : t('الشرح مش متاح دلوقتي', 'Not available right now')}</p>`;
+  };
 }
 
 })();

@@ -655,3 +655,40 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .tr-ctx input,.tr-ctx textarea{display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;box-sizing:border-box;resize:vertical}
 .tr-ctx-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
 .tr-ctx p{margin:8px 0 2px}
+/* ---- word study (original Hebrew/Greek) ---- */
+.ws-btn{white-space:nowrap}
+.wsmode .ww{cursor:pointer;border-radius:6px;transition:background .15s}
+.wsmode .ww:hover,.wsmode .ww:active{background:#fff1c7;box-shadow:0 0 0 2px #fff1c7}
+.wsmode .ww:not(.nw){border-bottom:1px dotted rgba(184,144,47,.55)}
+.vs-whint{margin:-6px 0 10px}
+.ilin{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ilw{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:86px;padding:10px 10px 8px;border:1.5px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;font:inherit;color:var(--navy)}
+.ilw:hover{border-color:#B8902F;background:#fffbea}
+.ilo{font-size:1.45rem;line-height:1.3;font-family:'SBL Hebrew','Ezra SIL','Times New Roman',serif}
+.heb{font-family:'SBL Hebrew','Ezra SIL','Times New Roman',serif}.grk{font-family:'Gentium Plus','Times New Roman',serif}
+.ilt{font-size:.8rem;color:#7a6a3a;font-style:italic}
+.ilg{font-size:.8rem;color:#555}
+.ila{font-size:.92rem;font-weight:800;color:var(--navy)}
+.ils{font-size:.68rem;color:#999}
+.wtap{font-weight:800;color:#B8902F;margin-bottom:6px}
+.wtabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.whead{display:grid;gap:8px;justify-items:start;padding:14px 0 6px;border-bottom:1px solid var(--line)}
+.wlem{font-size:2.6rem;line-height:1.2;color:var(--navy)}
+.wmeta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wtr{font-size:1.15rem;font-style:italic;color:#7a6a3a}
+.wsay{padding:6px 14px!important}
+.wbadges{display:flex;gap:6px;flex-wrap:wrap}
+.wb{background:#f3f5fb;border-radius:999px;padding:3px 10px;font-size:.8rem;font-weight:700;color:var(--navy)}
+.wcard{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:12px 0;background:#fff}
+.wcard h4{margin:0 0 8px}
+.wcard p{margin:4px 0}
+.wmorph{color:#5E6378;font-size:.92rem}
+.wgl{font-weight:700;color:#555}
+.wglar{font-size:1.1rem}
+.wdefar{line-height:1.9}
+.wdef summary{cursor:pointer;font-weight:700;color:#B8902F;margin-top:8px}
+.wdef div{margin-top:8px;line-height:1.7;font-size:.92rem;color:#333}
+.wai{margin-top:12px}
+.waitext{background:#fffbea;border:1px solid #f0d58a;border-radius:12px;padding:12px;margin-top:10px;line-height:1.9}
+.wcred{font-size:.75rem!important;margin-top:14px}
+.vli mark{background:#fff1c7;border-radius:4px;padding:0 2px}
