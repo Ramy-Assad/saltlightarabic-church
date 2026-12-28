@@ -338,7 +338,7 @@ html[lang=en] .site-footer h4{font-weight:400;font-size:1.3rem;letter-spacing:.8
 .hl-dot{width:40px;height:40px;border-radius:50%;border:1px solid rgba(0,0,0,.12);cursor:pointer;font-weight:900;color:var(--navy)}
 .hl-dot.on{border:3px solid var(--navy)}
 .hl-dot.clear{background:#fff;color:var(--muted)}
-.vs-actions{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.vs-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 4px}
 .vs-actions>*{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border:0;background:none;border-radius:14px;cursor:pointer;font-size:1.35rem;color:var(--navy);text-decoration:none!important}
 .vs-actions>*:hover{background:var(--soft)}
 .vs-actions span{font-size:.78rem;font-weight:700;text-align:center;line-height:1.3}
@@ -692,3 +692,13 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .waitext{background:#fffbea;border:1px solid #f0d58a;border-radius:12px;padding:12px;margin-top:10px;line-height:1.9}
 .wcred{font-size:.75rem!important;margin-top:14px}
 .vli mark{background:#fff1c7;border-radius:4px;padding:0 2px}
+
+/* verse actions — gradient navy circles with a gold ring */
+.vs-actions>*{gap:7px;padding:8px 2px}
+.vs-actions>*:hover{background:none}
+.vs-actions .vic{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;color:#FFF4D2;background:radial-gradient(circle at 30% 25%,#3A50B8,#16267A 55%,#0B1550);box-shadow:0 0 0 2.5px #fff,0 0 0 4px #E8C46A,0 5px 12px rgba(13,26,92,.28);transition:transform .15s,box-shadow .15s}
+.vs-actions .vic svg{width:24px;height:24px}
+.vs-actions>*:hover .vic,.vs-actions>*:focus-visible .vic{transform:translateY(-2px);box-shadow:0 0 0 2.5px #fff,0 0 0 4px #E8C46A,0 8px 16px rgba(13,26,92,.35)}
+.vs-actions>*:active .vic{transform:scale(.94)}
+.vs-actions span:not(.vic){font-size:.8rem;color:var(--navy)}
+.vs-wico{width:15px;height:15px;color:#B8902F;vertical-align:-2px}

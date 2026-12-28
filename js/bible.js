@@ -136,10 +136,10 @@ pages.bible = async (main, args) => {
       <select id="parSel" aria-label="Parallel"><option value="">${t('بدون ترجمة موازية', 'No parallel')}</option>${Object.keys(TR).filter(k => k !== tr).map(k => `<option value="${k}" ${k === par ? 'selected' : ''}>⇄ ${t(TR[k].ar, TR[k].en)}</option>`).join('')}</select>
       <span class="seg"><button data-sz="-1" aria-label="smaller">A−</button><button data-sz="1" aria-label="bigger">A+</button></span>
       <button class="pill pill-gold listen-btn" id="listenBtn" hidden>🎧 ${t('استمع', 'Listen')}</button>
-      <button class="pill ${p.ws && canWords(tr) && !par ? 'pill-navy' : 'pill-line'} ws-btn" id="wsBtn" aria-pressed="${p.ws && canWords(tr) && !par ? 'true' : 'false'}">🔤 ${t('أصل الكلمات', 'Original words')}</button>
+      <button class="pill ${p.ws && canWords(tr) && !par ? 'pill-navy' : 'pill-line'} ws-btn" id="wsBtn" aria-pressed="${p.ws && canWords(tr) && !par ? 'true' : 'false'}"><svg class="vs-wico" style="color:inherit;width:17px;height:17px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VI.orig}</svg> ${t('أصل الكلمات', 'Original words')}</button>
     </div>
     <h1 class="display center" style="color:var(--navy);margin-top:22px">${esc(bname(b, isRtl(tr) ? 'ar' : 'en'))} ${isRtl(tr) ? ar(c) : c}</h1>
-    <p class="note center" id="tapHint">${canWords(tr) && !par && p.ws ? t('🔤 اضغط على أي كلمة لمعرفة أصلها العبري أو اليوناني ومعناها — واضغط على رقم الآية للتلوين والمشاركة', '🔤 Tap any word to see its Hebrew or Greek original — tap the verse number for verse actions') : t('اضغط على أي آية للتلوين والملاحظات والمشاركة والتفسير', 'Tap any verse to highlight, note, share or see commentary')}</p>
+    <p class="note center" id="tapHint">${canWords(tr) && !par && p.ws ? t('اضغط على أي كلمة لمعرفة أصلها العبري أو اليوناني ومعناها — واضغط على رقم الآية للتلوين والمشاركة', '🔤 Tap any word to see its Hebrew or Greek original — tap the verse number for verse actions') : t('اضغط على أي آية للتلوين والملاحظات والمشاركة والتفسير', 'Tap any verse to highlight, note, share or see commentary')}</p>
     <div id="chap" class="${par ? 'chapter-par' : 'chapter ' + (isRtl(tr) ? 'ar' : 'en')}"><div class="skeleton"></div></div>
     <div class="ch-nav"><a class="pill pill-line" id="prevCh" href="#">${t('→ السابق', '← Previous')}</a><a class="pill pill-navy" id="nextCh" href="#">${t('التالي ←', 'Next →')}</a></div>
     <p class="note center" style="margin-top:22px">${esc(TR[tr].full)}${par ? ' · ' + esc(TR[par].full) : ''}</p>
@@ -198,6 +198,9 @@ pages.bible = async (main, args) => {
 };
 
 // ------------------------------------------------------------------ verse sheet
+// verse-sheet icons (Lucide, ISC licence)
+const VI = {"listen": "<path d=\"M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "share": "<circle cx=\"18\" cy=\"5\" r=\"3\" /> <circle cx=\"6\" cy=\"12\" r=\"3\" /> <circle cx=\"18\" cy=\"19\" r=\"3\" /> <line x1=\"8.59\" x2=\"15.42\" y1=\"13.51\" y2=\"17.49\" /> <line x1=\"15.41\" x2=\"8.59\" y1=\"6.51\" y2=\"10.49\" />", "bm": "<path d=\"M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z\" />", "bmoff": "<path d=\"M15 10H9\" /> <path d=\"M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z\" />", "note": "<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\" /> <path d=\"M2 6h4\" /> <path d=\"M2 10h4\" /> <path d=\"M2 14h4\" /> <path d=\"M2 18h4\" /> <path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\" />", "orig": "<path d=\"M15 12h-5\" /> <path d=\"M15 8h-5\" /> <path d=\"M19 17V5a2 2 0 0 0-2-2H4\" /> <path d=\"M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3\" />", "tr": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\" /> <path d=\"M2 12h20\" />", "comm": "<path d=\"M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5\" /> <path d=\"M9 18h6\" /> <path d=\"M10 22h4\" />", "meta": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z\" />", "img": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />", "niv": "<path d=\"M15 3h6v6\" /> <path d=\"M10 14 21 3\" /> <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />"};
+const vic = k => `<span class="vic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VI[k]}</svg></span>`;
 async function verseSheet(b, c, v, tr) {
   const k = key(b, c, v);
   const text = await verseText(tr, b, c, v);
@@ -208,22 +211,22 @@ async function verseSheet(b, c, v, tr) {
   const el = sheet(`
     <div class="vs-ref">${esc(ref)}</div>
     <div class="vs-text ${isRtl(tr) ? 'ar' : 'en'}" dir="${isRtl(tr) ? 'rtl' : 'ltr'}" id="vsText">${esc(text)}</div>
-    ${canWords(tr) ? `<p class="note vs-whint">🔤 ${t('اضغط على أي كلمة في الآية لمعرفة أصلها', 'Tap a word to see its original')}</p>` : ''}
+    ${canWords(tr) ? `<p class="note vs-whint"><svg class="vs-wico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VI.orig}</svg> ${t('اضغط على أي كلمة في الآية لمعرفة أصلها', 'Tap a word to see its original')}</p>` : ''}
     ${note ? `<div class="vs-note">📝 ${esc(note)}</div>` : ''}
     <div class="hl-row">${HL.map((col, i) => `<button class="hl-dot ${h === i ? 'on' : ''}" style="background:${col}" data-hl="${i}" aria-label="color ${i + 1}">${h === i ? '✓' : ''}</button>`).join('')}
       <button class="hl-dot clear" data-hl="-1" aria-label="clear">⌫</button></div>
     <div class="vs-actions">
-      ${audio ? `<button data-a="listen">🎧<span>${t('استمع', 'Listen')}</span></button>` : ''}
-      <button data-a="copy">📋<span>${t('نسخ', 'Copy')}</span></button>
-      <button data-a="share">📤<span>${t('مشاركة', 'Share')}</span></button>
-      <button data-a="bm">${bm ? '🔖' : '📑'}<span>${bm ? t('إزالة العلامة', 'Remove mark') : t('علامة', 'Bookmark')}</span></button>
-      <button data-a="note">📝<span>${t('ملاحظة', 'Note')}</span></button>
-      <button data-a="orig">🔤<span>${t('الكلمات الأصلية', 'Original words')}</span></button>
-      <button data-a="tr">🌐<span>${t('الترجمات', 'Translations')}</span></button>
-      <button data-a="comm">💡<span>${t('التفسير', 'Commentary')}</span></button>
-      <button data-a="meta">🧭<span>${t('أشخاص وأماكن', 'People & places')}</span></button>
-      <button data-a="img">🖼<span>${t('صورة الآية', 'Verse image')}</span></button>
-      <a data-a="niv" href="https://www.bible.com/bible/111/${USFM[b - 1]}.${c}.${v}.NIV" target="_blank" rel="noopener">↗<span>NIV</span></a>
+      ${audio ? `<button data-a="listen">${vic('listen')}<span>${t('استمع', 'Listen')}</span></button>` : ''}
+      <button data-a="copy">${vic('copy')}<span>${t('نسخ', 'Copy')}</span></button>
+      <button data-a="share">${vic('share')}<span>${t('مشاركة', 'Share')}</span></button>
+      <button data-a="bm">${vic(bm ? 'bmoff' : 'bm')}<span>${bm ? t('إزالة العلامة', 'Remove mark') : t('علامة', 'Bookmark')}</span></button>
+      <button data-a="note">${vic('note')}<span>${t('ملاحظة', 'Note')}</span></button>
+      <button data-a="orig">${vic('orig')}<span>${t('الكلمات الأصلية', 'Original words')}</span></button>
+      <button data-a="tr">${vic('tr')}<span>${t('الترجمات', 'Translations')}</span></button>
+      <button data-a="comm">${vic('comm')}<span>${t('التفسير', 'Commentary')}</span></button>
+      <button data-a="meta">${vic('meta')}<span>${t('أشخاص وأماكن', 'People & places')}</span></button>
+      <button data-a="img">${vic('img')}<span>${t('صورة الآية', 'Verse image')}</span></button>
+      <a data-a="niv" href="https://www.bible.com/bible/111/${USFM[b - 1]}.${c}.${v}.NIV" target="_blank" rel="noopener">${vic('niv')}<span>NIV</span></a>
     </div>`);
   if (canWords(tr)) {
     Promise.all([verseTags(b, c, v, tr), bookData(tr, b)]).then(([tg, d]) => {
@@ -774,7 +777,7 @@ async function openWord(b, c, v, tr, wi) {
 
 // the original words of a verse, in order (interlinear)
 async function interlinearSheet(b, c, v, tr) {
-  const el = sheet(`<h3 class="vs-ref">🔤 ${t('الكلمات الأصلية', 'Original words')} — ${esc(refLabel(b, c, v, 'ar'))}</h3><div id="ilin" class="ilin"><div class="skeleton"></div></div>`, 'wide');
+  const el = sheet(`<h3 class="vs-ref">${t('الكلمات الأصلية', 'Original words')} — ${esc(refLabel(b, c, v, 'ar'))}</h3><div id="ilin" class="ilin"><div class="skeleton"></div></div>`, 'wide');
   let tags, text;
   try { [tags, text] = await Promise.all([verseTags(b, c, v, 'ar'), verseText('ar', b, c, v)]); } catch (e) { el.querySelector('#ilin').innerHTML = `<p class="empty">${t('تعذّر التحميل', 'Could not load')}</p>`; return; }
   if (!tags || !tags.o.length) { el.querySelector('#ilin').innerHTML = `<p class="empty">${t('لا توجد بيانات لهذه الآية', 'No data for this verse')}</p>`; return; }
