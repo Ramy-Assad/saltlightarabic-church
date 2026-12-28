@@ -136,7 +136,7 @@ pages.bible = async (main, args) => {
       <select id="parSel" aria-label="Parallel"><option value="">${t('بدون ترجمة موازية', 'No parallel')}</option>${Object.keys(TR).filter(k => k !== tr).map(k => `<option value="${k}" ${k === par ? 'selected' : ''}>⇄ ${t(TR[k].ar, TR[k].en)}</option>`).join('')}</select>
       <span class="seg"><button data-sz="-1" aria-label="smaller">A−</button><button data-sz="1" aria-label="bigger">A+</button></span>
       <button class="pill pill-gold listen-btn" id="listenBtn" hidden>🎧 ${t('استمع', 'Listen')}</button>
-      ${canWords(tr) && !par ? `<button class="pill ${p.ws ? 'pill-navy' : 'pill-line'} ws-btn" id="wsBtn" aria-pressed="${p.ws ? 'true' : 'false'}">🔤 ${t('أصل الكلمات', 'Original words')}</button>` : ''}
+      <button class="pill ${p.ws && canWords(tr) && !par ? 'pill-navy' : 'pill-line'} ws-btn" id="wsBtn" aria-pressed="${p.ws && canWords(tr) && !par ? 'true' : 'false'}">🔤 ${t('أصل الكلمات', 'Original words')}</button>
     </div>
     <h1 class="display center" style="color:var(--navy);margin-top:22px">${esc(bname(b, isRtl(tr) ? 'ar' : 'en'))} ${isRtl(tr) ? ar(c) : c}</h1>
     <p class="note center" id="tapHint">${canWords(tr) && !par && p.ws ? t('🔤 اضغط على أي كلمة لمعرفة أصلها العبري أو اليوناني ومعناها — واضغط على رقم الآية للتلوين والمشاركة', '🔤 Tap any word to see its Hebrew or Greek original — tap the verse number for verse actions') : t('اضغط على أي آية للتلوين والملاحظات والمشاركة والتفسير', 'Tap any verse to highlight, note, share or see commentary')}</p>
@@ -150,7 +150,16 @@ pages.bible = async (main, args) => {
   $('#chSel').onchange = e => go(b, +e.target.value);
   $('#trSel').onchange = e => { setPrefs({ tr: e.target.value }); S.route(); };
   $('#parSel').onchange = e => { setPrefs({ par: e.target.value }); S.route(); };
-  if ($('#wsBtn')) $('#wsBtn').onclick = () => { setPrefs({ ws: !prefs().ws }); if (prefs().ws) toast(t('اضغط على أي كلمة لمعرفة أصلها', 'Tap any word to see its original')); S.route(); };
+  if ($('#wsBtn')) $('#wsBtn').onclick = () => {
+    const on = canWords(tr) && !par && prefs().ws;
+    if (on) { setPrefs({ ws: false }); S.route(); return; }
+    if (!canWords(tr) || par) {
+      // أصل الكلمات متاح على فاندايك بس (الكلمات متربطة بأرقام سترونج)
+      setPrefs({ ws: true, tr: tr === 'tk' ? 'tk' : 'ar', par: '' });
+      toast(t('أصل الكلمات متاح على ترجمة فاندايك — اتحوّلت لفاندايك. اضغط على أي كلمة', 'Original words work with Van Dyck — switched. Tap any word'));
+    } else { setPrefs({ ws: true }); toast(t('اضغط على أي كلمة لمعرفة أصلها', 'Tap any word to see its original')); }
+    S.route();
+  };
   const chapEl = $('#chap');
   const applySize = () => chapEl.style.setProperty('--fs', `${prefs().size * 0.12}rem`);
   applySize();
