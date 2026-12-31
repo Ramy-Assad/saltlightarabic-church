@@ -27,7 +27,8 @@
     stopTimers();
     if (rest[0] === 'host') return hostPage(main);
     document.documentElement.classList.add('tr-mode');
-    const pref = store.get('tr_prefs', { size: 1.25, ar: false, speak: false });
+    const pref = Object.assign({ size: 1.6, ar: false, speak: false, theme: 0 }, store.get('tr_prefs', {}));
+    if (!pref.v2) { pref.size = Math.max(pref.size, 1.6); pref.v2 = 1; } // القراءة بقت أكبر من الأول
     main.innerHTML = `
     <section class="tr-page" dir="ltr" lang="en">
       <div class="wrap tr-wrap">
@@ -44,6 +45,8 @@
           <button type="button" id="trSmaller" class="tr-btn" aria-label="Smaller text">A−</button>
           <button type="button" id="trBigger" class="tr-btn" aria-label="Bigger text">A+</button>
           <button type="button" id="trAr" class="tr-btn ${pref.ar ? 'on' : ''}" aria-pressed="${pref.ar}">عربي</button>
+          <button type="button" id="trTheme" class="tr-btn" aria-label="Colours">🌓 <span>Colours</span></button>
+          <button type="button" id="trFull" class="tr-btn tr-btn-full" aria-label="Full screen">⛶ <span>Full screen</span></button>
         </div>
         <div class="tr-feed" id="trFeed" style="--trs:${pref.size}rem" aria-live="polite">
           <div class="tr-empty" id="trEmpty">
@@ -53,15 +56,59 @@
           </div>
         </div>
         <button type="button" class="tr-jump" id="trJump" hidden>↓ Latest</button>
+        <div class="tr-fullbar" id="trFullBar" hidden>
+          <button type="button" data-f="-" aria-label="Smaller text">A−</button>
+          <b id="trSizeLbl"></b>
+          <button type="button" data-f="+" aria-label="Bigger text">A+</button>
+          <button type="button" data-f="t" aria-label="Colours">🌓</button>
+          <button type="button" data-f="x" aria-label="Exit full screen">✕</button>
+        </div>
         <p class="tr-note">Translated live by AI — small mistakes are possible. Tap <b>Listen</b> and use headphones to hear it spoken.</p>
       </div>
     </section>`;
     const feed = $('#trFeed'), statusEl = $('#trStatus'), jump = $('#trJump');
     let since = 0, sid = '', live = null, fails = 0, follow = true, spokenUpTo = 0;
     const save = () => store.set('tr_prefs', pref);
-    const setSize = d => { pref.size = Math.min(2.6, Math.max(0.9, +(pref.size + d).toFixed(2))); feed.style.setProperty('--trs', pref.size + 'rem'); save(); };
-    $('#trBigger').onclick = () => setSize(0.15);
-    $('#trSmaller').onclick = () => setSize(-0.15);
+    const page = $('.tr-page'), fullBar = $('#trFullBar'), sizeLbl = $('#trSizeLbl');
+    // لو كان واقف على آخر سطر قبل التكبير/ملء الشاشة، يفضل على آخر سطر بعده
+    const keepEnd = (was = follow) => {
+      if (!was) return;
+      follow = true; jump.hidden = true;
+      const go = () => { feed.scrollTop = feed.scrollHeight; follow = true; jump.hidden = true; };
+      go(); requestAnimationFrame(go); setTimeout(go, 120);
+    };
+    const setSize = d => {
+      const was = follow;
+      pref.size = Math.min(4.5, Math.max(1, +(pref.size + d).toFixed(2)));
+      feed.style.setProperty('--trs', pref.size + 'rem'); sizeLbl.textContent = Math.round(pref.size * 16); save(); keepEnd(was);
+    };
+    setSize(0);
+    $('#trBigger').onclick = () => setSize(0.2);
+    $('#trSmaller').onclick = () => setSize(-0.2);
+    // الألوان: داكن • أصفر على أسود (لضعاف النظر) • فاتح
+    const applyTheme = () => { page.classList.remove('th-1', 'th-2'); if (pref.theme) page.classList.add('th-' + pref.theme); };
+    applyTheme();
+    const nextTheme = () => { pref.theme = ((pref.theme || 0) + 1) % 3; applyTheme(); save(); };
+    $('#trTheme').onclick = nextTheme;
+    // ملء الشاشة: الكلام في الصفحة كلها، والأزرار تحت وبتختفي لوحدها بعد ٤ ثواني (لمسة ترجّعها)
+    let hideT = 0;
+    const showBar = () => { fullBar.classList.remove('gone'); clearTimeout(hideT); hideT = setTimeout(() => fullBar.classList.add('gone'), 4000); };
+    const setFull = on => {
+      const was = follow;
+      page.classList.toggle('tr-full', on); fullBar.hidden = !on; document.documentElement.classList.toggle('tr-full-on', on);
+      if (on) { showBar(); try { page.requestFullscreen && page.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) {} }
+      else { clearTimeout(hideT); try { document.fullscreenElement && document.exitFullscreen(); } catch (e) {} }
+      keepEnd(was); setTimeout(() => keepEnd(was), 300);
+    };
+    $('#trFull').onclick = () => setFull(true);
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && page.classList.contains('tr-full')) setFull(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && page.classList.contains('tr-full')) setFull(false); });
+    fullBar.onclick = e => {
+      const f = e.target.closest('button')?.dataset.f; if (!f) return;
+      if (f === '+') setSize(0.25); else if (f === '-') setSize(-0.25); else if (f === 't') nextTheme(); else if (f === 'x') return setFull(false);
+      showBar();
+    };
+    feed.addEventListener('click', () => { if (page.classList.contains('tr-full')) { fullBar.classList.contains('gone') ? showBar() : fullBar.classList.add('gone'); } });
     $('#trAr').onclick = e => { pref.ar = !pref.ar; e.currentTarget.classList.toggle('on', pref.ar); e.currentTarget.setAttribute('aria-pressed', pref.ar); feed.classList.toggle('show-ar', pref.ar); save(); };
     feed.classList.toggle('show-ar', pref.ar);
     const synthOk = 'speechSynthesis' in window;

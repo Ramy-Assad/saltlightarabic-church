@@ -593,7 +593,7 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .tr-tools{display:flex;gap:8px;margin:16px 0 12px;flex-wrap:wrap}
 .tr-btn{background:rgba(255,255,255,.09);color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 14px;font-weight:700;font-size:.95rem;cursor:pointer;font-family:Inter,system-ui,sans-serif}
 .tr-btn.on{background:var(--gold);color:var(--navy-deep);border-color:var(--gold)}
-#trSpeak{flex:1;max-width:200px}
+#trSpeak{flex:0 0 auto}
 .tr-feed{flex:1;overflow-y:auto;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:18px 20px;scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
 .tr-line{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);opacity:.72;transition:opacity .4s}
 .tr-line:last-child{opacity:1;border-bottom:0}
@@ -702,3 +702,44 @@ i.ev{background:var(--gold-dark)} i.mt{background:#4c6aa0}
 .vs-actions>*:active .vic{transform:scale(.94)}
 .vs-actions span:not(.vic){font-size:.8rem;color:var(--navy)}
 .vs-wico{width:15px;height:15px;color:#B8902F;vertical-align:-2px}
+
+/* ===== الترجمة الفورية: قراءة أكبر + ألوان + ملء الشاشة ===== */
+.tr-page{padding:10px 0 14px}
+.tr-wrap{width:min(1100px,100% - 16px);height:calc(100vh - 86px);height:calc(100dvh - 86px)}
+.tr-head h1{font-size:clamp(1.1rem,3vw,1.5rem)}
+.tr-head .tr-ar,.tr-kicker{display:none}
+.tr-tools{margin:8px 0 8px;gap:6px}
+.tr-btn{padding:10px 14px;font-size:1rem}
+.tr-btn-full{margin-inline-start:auto;background:var(--gold);color:var(--navy-deep);border-color:var(--gold)}
+.tr-feed{padding:10px 16px;border-radius:14px}
+.tr-line{opacity:.85;padding:calc(var(--trs,1.6rem)*.3) 0}
+.tr-line .en{line-height:1.4;font-weight:600}
+.tr-line:last-child .en{font-weight:800}
+/* أصفر على أسود */
+.tr-page.th-1{background:#000;color:#ffe600}
+.th-1 .tr-feed{background:#000;border-color:#333}
+.th-1 .tr-line .en,.th-1 .tr-line:last-child .en,.th-1 .tr-head h1{color:#ffe600}
+.th-1 .tr-btn{color:#ffe600;border-color:#5a5200}
+/* فاتح */
+.tr-page.th-2{background:#fffdf6;color:#0b1550}
+.th-2 .tr-feed{background:#fff;border-color:#e6e1d2}
+.th-2 .tr-line .en,.th-2 .tr-line:last-child .en,.th-2 .tr-head h1{color:#0b1550}
+.th-2 .tr-line{border-bottom-color:#eee}
+.th-2 .tr-btn{color:#0b1550;background:#f1eee4;border-color:#ddd6c3}
+.th-2 .tr-btn.on,.th-2 .tr-btn-full{background:var(--gold);color:var(--navy-deep)}
+.th-2 .tr-note{color:#4a5288}
+/* ملء الشاشة */
+.tr-page.tr-full{position:fixed;inset:0;z-index:9999;min-height:0;padding:0;overflow:hidden}
+.tr-full .tr-wrap{width:100%;height:100vh;height:100dvh;min-height:0}
+.tr-full .tr-head,.tr-full .tr-tools,.tr-full .tr-note{display:none}
+.tr-full .tr-feed{border:0;border-radius:0;background:transparent;padding:max(24px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) 130px max(22px,env(safe-area-inset-left))}
+.tr-full .tr-jump{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);margin:0}
+html.tr-full-on,html.tr-full-on body{overflow:hidden}
+html.tr-full-on .site-header,html.tr-full-on .site-footer,html.tr-full-on .app-bar{display:none!important}
+.tr-fullbar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:10000;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.85);border:1px solid rgba(232,196,106,.55);border-radius:20px;padding:8px 10px;transition:opacity .25s}
+.tr-fullbar.gone{opacity:0;pointer-events:none}
+.tr-fullbar button{background:transparent;border:0;color:var(--gold);font:800 1.5rem/1 Inter,system-ui,sans-serif;min-width:54px;min-height:50px;border-radius:12px;cursor:pointer}
+.tr-fullbar button:active{background:rgba(255,255,255,.12)}
+.tr-fullbar b{color:#fff;font:800 1.05rem Inter,system-ui,sans-serif;min-width:30px;text-align:center}
+.th-2 .tr-fullbar{background:rgba(255,255,255,.95)}.th-2 .tr-fullbar b{color:#0b1550}
+@media(max-width:640px){.tr-wrap{height:calc(100dvh - 74px)}.tr-tools{flex-wrap:nowrap}.tr-tools .tr-btn{flex:0 0 auto;padding:9px 10px}.tr-btn span{display:none}.tr-btn-full span{display:inline}.tr-feed{padding:8px 12px}}
