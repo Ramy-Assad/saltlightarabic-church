@@ -23,7 +23,7 @@ registerProcessor('cap', Cap);`;
     } catch (e) {}
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.on && !S.paused) keepAwake(true); });
-  window.addEventListener('beforeunload', e => { if (S.on || S.q.length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (S.on || S.q.length || S.going) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/minutes')) document.documentElement.classList.remove('mn-mode'); });
 
   pages.minutes = async (main, rest = []) => {
@@ -88,7 +88,7 @@ registerProcessor('cap', Cap);`;
     $('#mnNew').onclick = () => {
       if (S.on) return toast('أنهي التسجيل أولًا');
       if (ta.value.trim() && !confirm('سيتم مسح النص الحالي من الصفحة. هل حمّلتِ نسخة منه؟')) return;
-      store.set('mn_draft', null); S.recParts = []; S.mid = ''; render(main);
+      store.set('mn_draft', null); S.recParts = []; S.mid = ''; seqN = 0; nextShow = 0; ready.clear(); render(main);
     };
     S.mid = (d && d.mid) || '';
     if (S.recParts.length) $('#mnAudio').hidden = false;
@@ -164,7 +164,7 @@ registerProcessor('cap', Cap);`;
   }
   function state(extra) {
     const el = $('#mnState'); if (!el) return;
-    const waiting = S.q.length + (S.busy ? 1 : 0);
+    const waiting = S.q.length + (S.going || 0);
     el.textContent = (S.paused ? '⏸ متوقف مؤقتًا' : S.on ? '🔴 جارٍ التسجيل والكتابة' : '✅ انتهى التسجيل')
       + (waiting ? ` · ${waiting} جزء في الانتظار` : '') + (extra ? ' · ' + extra : '');
   }
@@ -190,7 +190,7 @@ registerProcessor('cap', Cap);`;
     if (S.rec && S.rec.state !== 'inactive') { S.rec.onstop = () => { done(); const b = $('#mnAudio'); if (b && S.recParts.length) b.hidden = false; }; S.rec.stop(); } else done();
     keepAwake(false);
     $('#mnGo').hidden = false; $('#mnGo').textContent = '🎙️ تسجيل جزء جديد'; $('#mnPause').hidden = true; $('#mnEnd').hidden = true;
-    state(S.q.length || S.busy ? 'سيكتمل النص خلال دقيقة' : 'حمّلي نسخة Word أو انسخي النص');
+    state(S.q.length || S.going ? 'سيكتمل النص خلال دقيقة' : 'حمّلي نسخة Word أو انسخي النص');
   }
 
   function cut() {
@@ -217,30 +217,38 @@ registerProcessor('cap', Cap);`;
     return btoa(bin);
   }
 
-  // الأجزاء بتتبعت واحد ورا التاني وبالترتيب؛ لو فشل جزء بيفضل في الدور ويتعاد (مفيش جزء بيضيع)
-  async function send() {
-    if (S.busy) return;
-    S.busy = true;
-    while (S.q.length) {
-      const item = S.q[0];
-      const ta = $('#mnText');
-      const r = await hubPost({ action: 'mn_audio', k: S.key, mid: S.mid, title: $('#mnTitle') ? $('#mnTitle').value : '',
-        names: $('#mnNames') ? $('#mnNames').value : '', prev: ta ? ta.value.slice(-500) : '', audio: item.audio }).catch(() => null);
-      if (r && r.ok) {
-        S.q.shift(); S.sent++;
-        if (r.text && ta) append(ta, r.text);
-        state();
-        continue;
-      }
-      item.tries++;
-      const e = r && r.error;
-      if (e === 'key') { toast('اللينك لم يعد يعمل'); state('⚠️ اللينك لم يعد يعمل — اطلبي اللينك الجديد'); break; }
-      if (e === 'nokey') { state('⚠️ مفتاح Gemini غير موجود على السيرفر'); break; }
-      state(e === 'quota' ? '⚠️ تم الوصول للحد المجاني مؤقتًا — سيُعاد المحاولة تلقائيًا' : '⚠️ مشكلة في الاتصال — سيُعاد المحاولة تلقائيًا');
-      await new Promise(res => setTimeout(res, Math.min(60000, 4000 * item.tries)));
+  // جزءين في نفس الوقت (Gemini أحيانًا بيتأخر)، بس النص بيتضاف بالترتيب؛ لو فشل جزء بيتعاد (مفيش جزء بيضيع)
+  let seqN = 0, nextShow = 0;
+  const ready = new Map();
+  function send() {
+    while (S.q.length && inflight() < 2) {
+      const item = S.q.shift();
+      if (item.seq == null) item.seq = seqN++;
+      item.going = true; S.going = (S.going || 0) + 1;
+      sendOne(item);
     }
-    S.busy = false;
     state();
+  }
+  const inflight = () => S.going || 0;
+  async function sendOne(item) {
+    const ta = $('#mnText');
+    const r = await hubPost({ action: 'mn_audio', k: S.key, mid: S.mid, title: $('#mnTitle') ? $('#mnTitle').value : '',
+      names: $('#mnNames') ? $('#mnNames').value : '', prev: ta ? ta.value.slice(-500) : '', audio: item.audio }).catch(() => null);
+    S.going--;
+    if (r && r.ok) {
+      S.sent++;
+      ready.set(item.seq, r.text || '');
+      while (ready.has(nextShow)) { const t = ready.get(nextShow); ready.delete(nextShow); nextShow++; const el = $('#mnText'); if (t && el) append(el, t); }
+      send();
+      return;
+    }
+    item.tries = (item.tries || 0) + 1;
+    const e = r && r.error;
+    if (e === 'key') { toast('اللينك لم يعد يعمل'); state('⚠️ اللينك لم يعد يعمل — اطلبي اللينك الجديد'); return; }
+    if (e === 'nokey') { state('⚠️ مفتاح Gemini غير موجود على السيرفر'); return; }
+    state(e === 'quota' ? '⚠️ تم الوصول للحد المجاني مؤقتًا — سيُعاد المحاولة تلقائيًا' : '⚠️ مشكلة في الاتصال — سيُعاد المحاولة تلقائيًا');
+    await new Promise(res => setTimeout(res, Math.min(60000, 4000 * item.tries)));
+    S.q.unshift(item); send();
   }
 
   function append(ta, text) {
