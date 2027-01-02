@@ -743,3 +743,25 @@ html.tr-full-on .site-header,html.tr-full-on .site-footer,html.tr-full-on .app-b
 .tr-fullbar b{color:#fff;font:800 1.05rem Inter,system-ui,sans-serif;min-width:30px;text-align:center}
 .th-2 .tr-fullbar{background:rgba(255,255,255,.95)}.th-2 .tr-fullbar b{color:#0b1550}
 @media(max-width:640px){.tr-wrap{height:calc(100dvh - 74px)}.tr-tools{flex-wrap:nowrap}.tr-tools .tr-btn{flex:0 0 auto;padding:9px 10px}.tr-btn span{display:none}.tr-btn-full span{display:inline}.tr-feed{padding:8px 12px}}
+
+/* ===== محضر الاجتماعات (صفحة خاصة) ===== */
+.mn-mode #occBar,.mn-mode #occFx,.mn-mode #liveBar{display:none!important}
+.mn-page{padding:14px 0 30px}
+.mn-wrap{width:min(1000px,100% - 20px);margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.mn-head h1{margin:0 0 6px;font-size:1.5rem}
+.mn-title{width:100%;font-family:inherit;font-weight:700;font-size:1.1rem;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#ddd);background:var(--card,#fff);color:inherit}
+.mn-more{margin-top:6px}.mn-more summary{cursor:pointer;color:var(--muted,#667)}
+.mn-more textarea{width:100%;margin-top:6px;padding:8px 10px;border-radius:10px;border:1px solid var(--line,#ddd);font:inherit;background:var(--card,#fff);color:inherit}
+.mn-chk{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.95rem}
+.mn-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;position:sticky;top:0;z-index:5;background:var(--bg,#fff);padding:8px 0}
+.mn-go{background:#e5484d;color:#fff;border:0;border-radius:14px;padding:14px 22px;font-family:inherit;font-weight:800;font-size:1.15rem;cursor:pointer}
+.mn-btn{background:var(--card,#f3f4f8);color:inherit;border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 14px;font-family:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.mn-end{border-color:#e5484d;color:#e5484d}
+.mn-new{margin-inline-start:auto}
+.mn-time{font:800 1.3rem/1 ui-monospace,Menlo,monospace;direction:ltr;min-width:110px;text-align:center}
+.mn-level{flex:1;min-width:80px;height:10px;border-radius:99px;background:rgba(127,127,127,.2);overflow:hidden}
+.mn-level i{display:block;height:100%;width:0;border-radius:99px;transition:width .08s}
+.mn-state{margin:0;color:var(--muted,#667);font-weight:600}
+.mn-text{width:100%;min-height:55vh;padding:14px 16px;border-radius:14px;border:1px solid var(--line,#ddd);background:var(--card,#fff);color:inherit;font-family:inherit;font-size:1.15rem;line-height:1.9;resize:vertical;direction:rtl}
+.mn-tools{display:flex;flex-wrap:wrap;gap:8px}
+.mn-note{color:var(--muted,#667);font-size:.9rem;line-height:1.6;margin:0}
